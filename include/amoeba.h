@@ -1,0 +1,13 @@
+#ifndef AMOEBA_H
+#define AMOEBA_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+struct amoeba;
+
+int amoeba_alloc(struct amoeba **am);
+void amoeba_free(struct amoeba *am);
+int amoeba_add(struct amoeba *am, uint16_t id, void *val, size_t size);
+
+#endif /* AMOEBA_H */
