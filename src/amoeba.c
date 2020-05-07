@@ -48,14 +48,14 @@ void amoeba_free(struct amoeba *am)
         free(am);
 }
 
-int amoeba_add(struct amoeba *am, uint16_t id, void *val, size_t size)
+int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
 {
     uint8_t type;
     struct tag *t;
     size_t alloc_size = sizeof(*t);
     uint8_t *val_ptr;
 
-    if (!am || id > MAX_ID || !val || size > 0xFFFFFFFF)
+    if (!am || !(*am) || id > MAX_ID || !val || size > 0xFFFFFFFF)
         return EINVAL;
 
     if (size == 0)
@@ -89,14 +89,15 @@ int amoeba_add(struct amoeba *am, uint16_t id, void *val, size_t size)
         alloc_size += 4 + size;
     }
 
-    alloc_size += am->size;
+    alloc_size += (*am)->size;
 
-    if (!(am = realloc(am, alloc_size)))
+    if (!(*am = realloc(*am, sizeof(**am) + alloc_size)))
         return ENOMEM;
 
-    t = (typeof(t)) ((uintptr_t) &am->data + am->size);
+    t = (typeof(t)) ((uintptr_t) &(*am)->data + (*am)->size);
     t->type = type;
     t->id = id;
+    (*am)->size = alloc_size;
 
     val_ptr = (typeof(val_ptr)) ((uintptr_t) t + sizeof(*t));
 
