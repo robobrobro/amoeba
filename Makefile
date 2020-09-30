@@ -3,7 +3,8 @@ BUILD_DIR = build/$(MODE)
 CFLAGS += -Wall -Werror -Wextra -I include
 
 ifeq ($(MODE),debug)
-CFLAGS += -g
+CFLAGS += --coverage
+LDFLAGS += --coverage
 else
 CFLAGS += -Os
 LDFLAGS += -s
@@ -14,6 +15,8 @@ OBJ = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/*.c))
 UNIT_TEST = $(BUILD_DIR)/unit_test
 UNIT_TEST_OBJ = $(patsubst test/unit/%.c,$(BUILD_DIR)/%.o,$(wildcard test/unit/*.c))
 UNIT_TEST_LOG = $(BUILD_DIR)/unit_test.log
+UNIT_TEST_COV_INFO = $(BUILD_DIR)/unit_test.coverage
+UNIT_TEST_COV_HTML = $(BUILD_DIR)/unit_test_coverage_html
 
 all: $(LIB) test
 
@@ -34,9 +37,16 @@ $(BUILD_DIR)/%.o: test/unit/%.c | $(BUILD_DIR)
 	$(COMPILE.c) -I test/unit $(OUTPUT_OPTION) $(^)
 
 $(UNIT_TEST_LOG): $(UNIT_TEST)
-	@$(^) | tee $(@)
+	$(^) | tee $(@)
 
-test: $(UNIT_TEST_LOG)
+$(UNIT_TEST_COV_INFO): $(UNIT_TEST_LOG)
+	lcov -d . -c -o $(@) -q
+	lcov -e $(@) -o $(@) "*/src/*"
+
+$(UNIT_TEST_COV_HTML): $(UNIT_TEST_COV_INFO)
+	genhtml -o $(@) -q $(^)
+
+test: $(UNIT_TEST_COV_HTML)
 
 clean:
 	rm -rf $(BUILD_DIR)
