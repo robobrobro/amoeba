@@ -13,8 +13,9 @@ LIB = $(BUILD_DIR)/libamoeba.a
 OBJ = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/*.c))
 UNIT_TEST = $(BUILD_DIR)/unit_test
 UNIT_TEST_OBJ = $(patsubst test/unit/%.c,$(BUILD_DIR)/%.o,$(wildcard test/unit/*.c))
+UNIT_TEST_LOG = $(BUILD_DIR)/unit_test.log
 
-all: $(LIB) $(UNIT_TEST)
+all: $(LIB) test
 
 $(LIB): $(OBJ) | $(BUILD_DIR)
 	ar rcs $(@) $(^)
@@ -32,8 +33,10 @@ $(UNIT_TEST): $(UNIT_TEST_OBJ) | $(BUILD_DIR)
 $(BUILD_DIR)/%.o: test/unit/%.c | $(BUILD_DIR)
 	$(COMPILE.c) -I test/unit $(OUTPUT_OPTION) $(^)
 
-test: $(UNIT_TEST)
-	$(^)
+$(UNIT_TEST_LOG): $(UNIT_TEST)
+	@$(^) | tee $(@)
+
+test: $(UNIT_TEST_LOG)
 
 clean:
 	rm -rf $(BUILD_DIR)
