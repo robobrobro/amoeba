@@ -37,7 +37,7 @@ $(BUILD_DIR)/%.o: test/unit/%.c | $(BUILD_DIR)
 	$(COMPILE.c) -I test/unit $(OUTPUT_OPTION) $(^)
 
 $(UNIT_TEST_LOG): $(UNIT_TEST)
-	./test/unit/run.sh $(^) $(@)
+	$(^) $(@)
 
 $(UNIT_TEST_COV_INFO): $(UNIT_TEST_LOG)
 	lcov -c -d . -o $(@).all 2>&1
