@@ -1,0 +1,13 @@
+image: foehawk/cross-compilers:clang
+
+aliases:
+    build: !from_yaml .scuba.common.yml build_x86_64_linux_debug
+    build-linux: !from_yaml .scuba.common.yml build_x86_64_linux_debug
+    build-linux-release: !from_yaml .scuba.common.yml build_x86_64_linux_release
+    build-windows: !from_yaml .scuba.common.yml build_x86_64_windows_debug
+    build-windows-release: !from_yaml .scuba.common.yml build_x86_64_windows_release
+    clean: !from_yaml .scuba.common.yml clean_x86_64_linux_debug
+    clean-linux: !from_yaml .scuba.common.yml clean_x86_64_linux_debug
+    clean-linux-release: !from_yaml .scuba.common.yml clean_x86_64_linux_release
+    clean-windows: !from_yaml .scuba.common.yml clean_x86_64_windows_debug
+    clean-windows-release: !from_yaml .scuba.common.yml clean_x86_64_windows_release

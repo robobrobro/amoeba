@@ -1,0 +1,3 @@
+Import('env')
+lib = env.StaticLibrary('amoeba', 'amoeba.c')
+Return('lib')
