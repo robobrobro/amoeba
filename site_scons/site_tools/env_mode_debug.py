@@ -3,6 +3,7 @@ import os
 def generate(env):
     env.AppendUnique(
         CFLAGS = [
+            '-g',
             '--coverage',
         ],
         LINKFLAGS = [
