@@ -25,12 +25,62 @@ DEFINE_TEST(test_amoeba_add_null_val)
     amoeba_free(am);
 }
 
-DEFINE_TEST(test_amoeba_add_uint32_t)
+DEFINE_TEST(test_amoeba_add_zero_bytes)
+    struct amoeba *am = NULL;
+
+    ASSERT(amoeba_alloc(&am) == 0);
+    ASSERT(amoeba_add(&am, 42, NULL, 0) == 0);
+    // TODO amoeba_get
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_one_byte)
+    struct amoeba *am = NULL;
+    uint8_t val;
+
+    ASSERT(amoeba_alloc(&am) == 0);
+    ASSERT(amoeba_add(&am, 42, &val, sizeof(val)) == 0);
+    // TODO amoeba_get
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_two_bytes)
+    struct amoeba *am = NULL;
+    uint16_t val;
+
+    ASSERT(amoeba_alloc(&am) == 0);
+    ASSERT(amoeba_add(&am, 42, &val, sizeof(val)) == 0);
+    // TODO amoeba_get
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_four_bytes)
     struct amoeba *am = NULL;
     uint32_t val;
 
     ASSERT(amoeba_alloc(&am) == 0);
     ASSERT(amoeba_add(&am, 42, &val, sizeof(val)) == 0);
+    // TODO amoeba_get
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_eight_bytes)
+    struct amoeba *am = NULL;
+    uint64_t val;
+
+    ASSERT(amoeba_alloc(&am) == 0);
+    ASSERT(amoeba_add(&am, 42, &val, sizeof(val)) == 0);
+    // TODO amoeba_get
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_more_than_eight_bytes)
+    struct amoeba *am = NULL;
+    uint8_t val[1024];
+
+    ASSERT(amoeba_alloc(&am) == 0);
+    ASSERT(amoeba_add(&am, 42, &val, sizeof(val)) == 0);
+    // TODO amoeba_get
     amoeba_free(am);
 }
 
