@@ -9,5 +9,6 @@ struct amoeba;
 int amoeba_alloc(struct amoeba **am);
 void amoeba_free(struct amoeba *am);
 int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
+int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size);
 
 #endif /* AMOEBA_H */
