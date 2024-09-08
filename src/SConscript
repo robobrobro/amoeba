@@ -1,3 +1,7 @@
 Import('env')
 lib = env.StaticLibrary('amoeba', 'amoeba.c')
+gcda_file = env.File('amoeba.gcda')
+env.Clean(lib, gcda_file)
+gcno_file = env.File('amoeba.gcno')
+env.Clean(lib, gcno_file)
 Return('lib')

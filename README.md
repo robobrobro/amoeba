@@ -65,3 +65,15 @@ int amoeba_get(const struct tlv *t, uint16_t id, void *val, size_t size)
 `int amoeba_get(struct amoeba *am, ...)`
 
 * variable args are tuples of `id`, value pointer, size of value buffer
+
+## Building
+
+To build, install Docker and Scuba and execute one of the Scuba aliases, e.g. `scuba build`.
+
+See `.scuba.yml` for a list of supported aliases and build targets.
+
+### Unit Tests
+
+Unit tests are compiled and run during every debug build. Code coverage is generated, but the
+data gets corrupted on subsequent runs, so the build tree must be cleaned between builds with
+`scuba clean`.
