@@ -28,10 +28,10 @@ Serialized format should have header composed of
 * `4`-byte uncompressed size if flag set
 
 ```c
-int amoeba_decode(const void *buf, size_t len, struct tlv **t)
-int amoeba_encode(const struct tlv *t, int flags, void **buf, size_t *len)
-int amoeba_set(struct tlv *t, uint16_t id, void *val, size_t size)
-int amoeba_get(const struct tlv *t, uint16_t id, void *val, size_t size)
+int amoeba_decode(const void *buf, size_t len, struct amoeba **am);
+int amoeba_encode(struct amoeba *am, int flags, void **buf, size_t *len);
+int amoeba_set(struct amoeba *am, uint16_t id, void *val, size_t size);
+int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size);
 ```
 
 `struct amoeba`
@@ -44,9 +44,10 @@ int amoeba_get(const struct tlv *t, uint16_t id, void *val, size_t size)
 * `uint16_t type : 3`
 * `uint16_t id : 13`
 
-`int amoeba_add(struct amoeba *am, ...)`
+```
+int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
+```
 
-* var args expects triples of `id`, `val`, `len`
 * `id` too big -> `EINVAL`
 * `len < 3 ? am->size += sizeof(struct tag) + len`
 * `3 <= len <= 4 ? am->size += sizeof(struct tag) + 4`
@@ -59,12 +60,6 @@ int amoeba_get(const struct tlv *t, uint16_t id, void *val, size_t size)
 * `tag->type, tag->id = type, id`
 * `memcpy((void *) (uintptr_t) tag + sizeof(*tag), data, len)`
 * `am->last = tag`
-
-`int amoeba_del`
-
-`int amoeba_get(struct amoeba *am, ...)`
-
-* variable args are tuples of `id`, value pointer, size of value buffer
 
 ## Building
 
