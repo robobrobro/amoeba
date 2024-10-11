@@ -64,6 +64,22 @@ static void test_fini(void *arg)
 static inline void hexdump(void *data, size_t len)
 {
     size_t i;
+    char addr[19];
+
+    int sz = snprintf(addr, sizeof(addr), "%p", data);
+    for (int j = 0; j < sz; j++)
+        printf(" ");
+    printf("  ");
+    for (i = 0; i < COLS; i++)
+        printf("%02zx ", i);
+    printf("\n");
+    for (int j = 0; j < sz; j++)
+        printf("-");
+    printf("--");
+    for (i = 0; i < COLS; i++)
+        printf("---");
+    printf("\n");
+
     for (i = 0; i < len; i++) {
         if (i % COLS == 0)
             printf("%p  ", (void *)((uintptr_t)data + i));
