@@ -25,6 +25,19 @@ static void test_fini(void *arg)
     } \
 }
 
+#define ASSERT_EQ_WITH_FMT(_expr1, _expr2, _type, _fmt) { \
+    char *filename = __FILE__; \
+    int lineno = __LINE__; \
+    if ((_type)(_expr1) != (_type)(_expr2)) { \
+        snprintf(errmsg, sizeof(errmsg), "%s:%d: assertion \"%s == %s\" failed: " _fmt " != " _fmt, filename, lineno, #_expr1, #_expr2, (_type)(_expr1), (_type)(_expr2)); \
+        return; \
+    } \
+}
+
+#define ASSERT_EQ(_expr1, _expr2) ASSERT_EQ_WITH_FMT(_expr1, _expr2, int, "%d")
+#define ASSERT_EQ_INT ASSERT_EQ
+#define ASSERT_EQ_SIZET(_expr1, _expr2) ASSERT_EQ_WITH_FMT(_expr1, _expr2, size_t, "%zu")
+
 #define ASSERT_EQ_MEM(_addr1, _addr2, _len) { \
     char *filename = __FILE__; \
     int lineno = __LINE__; \
