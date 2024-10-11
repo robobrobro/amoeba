@@ -4,6 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef NDEBUG
+#include <stdio.h>
+#define ERROR(_f, ...) fprintf(stderr, "%s:%d:" _f, __FILE__, __LINE__, ##__VA_ARGS__)
+#else
+#define ERROR(_f, ...)
+#endif
+
 #define SIGNATURE       0xC8C8
 
 #define TYPE_0BYTE      0
@@ -27,11 +34,15 @@ struct amoeba
     uint8_t data[0];
 };
 
+static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr_t)arr + len); }
+
 typedef uint16_t tag;
 
 static inline void tag_set(tag *t, uint8_t type, uint16_t id) { *t = ((type & 0x7) << 13) | (id & 0x1FFF); }
 static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> 13); }
 static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & 0x1FFF); }
+static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size);
+static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size);
 
 int amoeba_alloc(struct amoeba **am)
 {
@@ -134,9 +145,39 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
 
 int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size)
 {
+    return get_tlv(am, id, NULL, val, size, NULL);
+}
+
+int amoeba_del(struct amoeba **am, uint16_t id)
+{
+    int rc;
     tag *t;
-    size_t off, val_sz;
-    uint8_t type;
+    void *data;
+    size_t len, len_sz;
+
+    if (!am)
+        return EINVAL;
+
+    if ((rc = get_tlv(*am, id, &t, &data, &len, &len_sz)) != 0)
+        return rc;
+
+    void *am_end = array_end((void *)&(*am)->data[0], (*am)->size);
+    void *tlv_end = array_end(t, sizeof(*t) + len_sz + len);
+    if (tlv_end < am_end)
+        memmove(t, tlv_end, (size_t)((uintptr_t)am_end - (uintptr_t)tlv_end));
+
+    (*am)->size -= sizeof(tag) + len_sz + len;
+    if (!(*am = realloc(*am, sizeof(**am) + (*am)->size)))
+        return ENOMEM;
+
+    return 0;
+}
+
+static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size)
+{
+    int rc;
+    tag *t;
+    size_t off, val_sz, val_sz_sz;
     uint16_t tid;
 
     if (!am || id > MAX_ID)
@@ -146,47 +187,25 @@ int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size)
     while (off < am->size) {
         t = (typeof(t)) ((uintptr_t) &am->data[off]);
         off += sizeof(*t);
-        type = tag_get_type(*t);
         tid = tag_get_id(*t);
+        val_sz = 0;
+        val_sz_sz = 0;
+        rc = get_tlv_size(am, t, &val_sz, &val_sz_sz);
 
-        if (type == TYPE_0BYTE) {
-            val_sz = 0;
-        }
-        else if (type == TYPE_1BYTE) {
-            val_sz = 1;
-        }
-        else if (type == TYPE_2BYTE) {
-            val_sz = 2;
-        }
-        else if (type == TYPE_4BYTE) {
-            val_sz = 4;
-        }
-        else if (type == TYPE_8BYTE) {
-            val_sz = 8;
-        }
-        else if (type == TYPE_SML) {
-            if (off >= am->size)
-                return EBADFD;
-            val_sz = am->data[off++];
-        }
-        else if (type == TYPE_MED) {
-            if ((am->size - off) < sizeof(uint16_t))
-                return EBADFD;
-            val_sz = *((uint16_t*) &am->data[off]);
-            off += sizeof(uint16_t);
-        }
-        else if (type == TYPE_LRG) {
-            if ((am->size - off) < sizeof(uint32_t))
-                return EBADFD;
-            val_sz = *((uint32_t*) &am->data[off]);
-            off += sizeof(uint32_t);
-        }
+        if (rc != 0)
+            return rc;
+
+        off += val_sz_sz;
 
         if (tid == id) {
+            if (t_out)
+                *t_out = t;
             if (val && val_sz > 0)
                 *val = &am->data[off];
             if (size)
                 *size = val_sz;
+            if (size_size)
+                *size_size = val_sz_sz;
             return 0;
         }
 
@@ -195,3 +214,83 @@ int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size)
 
     return ENOENT;
 }
+
+static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size)
+{
+    size_t val_sz, val_sz_sz, off;
+    uint8_t type;
+
+    if (!am || !t || (!size && !size_size))
+        return EINVAL;
+
+    off = (size_t)((uintptr_t)t + sizeof(*t) - (uintptr_t)&am->data[0]);
+    type = tag_get_type(*t);
+
+    switch (type) {
+        case TYPE_0BYTE:
+            val_sz_sz = 0;
+            val_sz = 0;
+            break;
+        case TYPE_1BYTE:
+            val_sz_sz = 0;
+            val_sz = 1;
+            break;
+        case TYPE_2BYTE:
+            val_sz_sz = 0;
+            val_sz = 2;
+            break;
+        case TYPE_4BYTE:
+            val_sz_sz = 0;
+            val_sz = 4;
+            break;
+        case TYPE_8BYTE:
+            val_sz_sz = 0;
+            val_sz = 8;
+            break;
+        case TYPE_SML:
+            if (off >= am->size) {
+                ERROR("off (%zu/0x%zx) > am->size (%zu/0x%zx)\n", off, off, am->size, am->size);
+                return EBADFD;
+            }
+            val_sz_sz = sizeof(uint8_t);
+            val_sz = am->data[off];
+            break;
+        case TYPE_MED:
+            val_sz_sz = sizeof(uint16_t);
+            if ((am->size - off) < val_sz_sz) {
+                ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
+                return EBADFD;
+            }
+            val_sz = *((uint16_t*) &am->data[off]);
+            break;
+        case TYPE_LRG:
+            val_sz_sz = sizeof(uint32_t);
+            if ((am->size - off) < val_sz_sz) {
+                ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
+                return EBADFD;
+            }
+            val_sz = *((uint32_t*) &am->data[off]);
+            break;
+        default:
+            ERROR("invalid type @ %zd/0x%zx: 0x%02x\n", off, off, type);
+            return EBADFD;
+    }
+
+    if (size)
+        *size = val_sz;
+    if (size_size)
+        *size_size = val_sz_sz;
+
+    return 0;
+}
+
+#ifndef NDEBUG
+int amoeba_memsize(struct amoeba *am, size_t *size)
+{
+    if (!am || !size)
+        return EINVAL;
+
+    *size = sizeof(*am) + am->size;
+    return 0;
+}
+#endif
