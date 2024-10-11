@@ -4,6 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef NDEBUG
+#include <stdio.h>
+#define ERROR(_f, ...) fprintf(stderr, "%s:%d:" _f, __FILE__, __LINE__, ##__VA_ARGS__)
+#else
+#define ERROR(_f, ...)
+#endif
+
 #define SIGNATURE       0xC8C8
 
 #define TYPE_0BYTE      0
