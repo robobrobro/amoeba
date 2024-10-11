@@ -195,3 +195,14 @@ int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size)
 
     return ENOENT;
 }
+
+#ifndef NDEBUG
+int amoeba_memsize(struct amoeba *am, size_t *size)
+{
+    if (!am || !size)
+        return EINVAL;
+
+    *size = sizeof(*am) + am->size;
+    return 0;
+}
+#endif

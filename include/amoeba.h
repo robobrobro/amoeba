@@ -14,4 +14,8 @@ int amoeba_iter(struct amoeba *am, void *pos, uint16_t *id, void **val, size_t *
 int amoeba_decode(const void *buf, size_t len, struct amoeba **am);
 int amoeba_encode(struct amoeba *am, int flags, void **buf, size_t *len);
 
+#ifndef NDEBUG
+int amoeba_memsize(struct amoeba *am, size_t *size);
+#endif
+
 #endif /* AMOEBA_H */
