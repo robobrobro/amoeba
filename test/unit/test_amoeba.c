@@ -1,4 +1,5 @@
 #include "amoeba.h"
+#include "crc32.h"
 
 #include "test.h"
 #include <errno.h>
@@ -207,6 +208,11 @@ DEFINE_TEST(test_amoeba_del_nonexistent_item)
     ASSERT_EQ(amoeba_alloc(&am), 0);
     ASSERT_EQ(amoeba_del(&am, 42), ENOENT);
     amoeba_free(am);
+}
+
+DEFINE_TEST(test_crc32_with_zero_init_crc)
+    uint8_t buf[] = { 0x1, 0x2, 0x3, 0x4 };
+    ASSERT_EQ_UINT32(crc32(0, (void *)buf, sizeof(buf)), 0xb63cfbcd);
 }
 
 int main(void)
