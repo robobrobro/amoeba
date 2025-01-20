@@ -1,7 +1,6 @@
 #include "amoeba.h"
 #include "crc32.h"
 
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,10 +63,10 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
 int amoeba_alloc(struct amoeba **am)
 {
     if (!am || *am)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     if (!(*am = malloc(sizeof(**am))))
-        return ENOMEM;
+        return AMOEBA_ERR_MEM;
 
     (*am)->size = 0;
 
@@ -89,13 +88,13 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
     uint8_t *val_ptr;
 
     if (!am)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
-    if ((rc = amoeba_get(*am, id, NULL, NULL)) != ENOENT)
+    if ((rc = amoeba_get(*am, id, NULL, NULL)) != AMOEBA_ERR_DNE)
         return rc;
 
     if ((size == 0 && val) || (size > 0 && !val) || size > MAX_SIZE_LRG)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     if (size == 0) {
         type = TYPE_0BYTE;
@@ -132,7 +131,7 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
     alloc_size += (*am)->size;
 
     if (!(*am = realloc(*am, sizeof(**am) + alloc_size)))
-        return ENOMEM;
+        return AMOEBA_ERR_MEM;
 
     t = (typeof(t)) ((uintptr_t) &(*am)->data + (*am)->size);
     tag_set(t, type, id);
@@ -173,7 +172,7 @@ int amoeba_del(struct amoeba **am, uint16_t id)
     size_t len, len_sz;
 
     if (!am)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     if ((rc = get_tlv(*am, id, &t, &data, &len, &len_sz)) != 0)
         return rc;
@@ -185,7 +184,7 @@ int amoeba_del(struct amoeba **am, uint16_t id)
 
     (*am)->size -= sizeof(tag) + len_sz + len;
     if (!(*am = realloc(*am, sizeof(**am) + (*am)->size)))
-        return ENOMEM;
+        return AMOEBA_ERR_MEM;
 
     return 0;
 }
@@ -261,7 +260,7 @@ static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size
     uint16_t tid;
 
     if (!am || id > MAX_ID)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     off = 0;
     while (off < am->size) {
@@ -292,7 +291,7 @@ static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size
         off += val_sz;
     }
 
-    return ENOENT;
+    return AMOEBA_ERR_DNE;
 }
 
 static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size)
@@ -301,7 +300,7 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
     uint8_t type;
 
     if (!am || !t || (!size && !size_size))
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     off = (size_t)((uintptr_t)t + sizeof(*t) - (uintptr_t)&am->data[0]);
     type = tag_get_type(*t);
@@ -330,7 +329,7 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
         case TYPE_SML:
             if (off >= am->size) {
                 ERROR("off (%zu/0x%zx) > am->size (%zu/0x%zx)\n", off, off, am->size, am->size);
-                return EBADFD;
+                return AMOEBA_ERR_DATA;
             }
             val_sz_sz = sizeof(uint8_t);
             val_sz = am->data[off];
@@ -339,7 +338,7 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
             val_sz_sz = sizeof(uint16_t);
             if ((am->size - off) < val_sz_sz) {
                 ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
-                return EBADFD;
+                return AMOEBA_ERR_DATA;
             }
             val_sz = *((uint16_t*) &am->data[off]);
             break;
@@ -347,13 +346,13 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
             val_sz_sz = sizeof(uint32_t);
             if ((am->size - off) < val_sz_sz) {
                 ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
-                return EBADFD;
+                return AMOEBA_ERR_DATA;
             }
             val_sz = *((uint32_t*) &am->data[off]);
             break;
         default:
             ERROR("invalid type @ %zd/0x%zx: 0x%02x\n", off, off, type);
-            return EBADFD;
+            return AMOEBA_ERR_DATA;
     }
 
     if (size)
@@ -368,7 +367,7 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
 int amoeba_memsize(struct amoeba *am, size_t *size)
 {
     if (!am || !size)
-        return EINVAL;
+        return AMOEBA_ERR_ARG;
 
     *size = sizeof(*am) + am->size;
     return 0;
