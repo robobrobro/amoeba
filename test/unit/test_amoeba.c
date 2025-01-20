@@ -210,6 +210,139 @@ DEFINE_TEST(test_amoeba_del_nonexistent_item)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_decode_null_buf)
+    struct amoeba *am = NULL;
+    ASSERT_EQ(amoeba_decode(NULL, 0x1000, &am), AMOEBA_ERR_ARG);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_null_am)
+    uint8_t buf[0x1000];
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), NULL), AMOEBA_ERR_ARG);
+}
+
+DEFINE_TEST(test_amoeba_decode_short_buf)
+    uint8_t buf[11];
+    struct amoeba *am = NULL;
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_TRUNC);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_invalid_sig)
+    uint8_t buf[12];
+    struct amoeba *am = NULL;
+    memset(buf, 42, sizeof(buf));
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_SIG);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_invalid_size)
+    uint8_t buf[12] = {
+        'A', 'M',       // signature
+        0, 0,           // minor, patch versions
+        0, 0, 0, 0,     // crc (invalid, but not checked yet)
+        42, 0, 0, 0,    // inavlid size
+    };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_SZ);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_invalid_crc)
+    uint8_t buf[12] = {
+        'A', 'M',   // signature
+        0, 0,       // minor, patch versions
+        0, 0, 0, 0, // invalid crc
+        0, 0, 0, 0, // size
+    };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_CRC);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_empty)
+    uint8_t buf[12] = {
+        'A', 'M',               // signature
+        0, 0,                   // minor, patch versions
+        0x18, 0x69, 0xcf, 0xcd, // crc
+        0, 0, 0, 0,             // size
+    };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_OK);
+    ASSERT(am != NULL);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_encode_null_am)
+    void *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(amoeba_encode(NULL, &buf, &len), AMOEBA_ERR_ARG);
+    ASSERT(buf == NULL);
+    ASSERT_EQ(len, 0);
+}
+
+DEFINE_TEST(test_amoeba_encode_null_buf)
+    struct amoeba *am = NULL;
+    size_t len = 0;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_encode(am, NULL, &len), AMOEBA_ERR_ARG);
+    ASSERT_EQ(len, 0);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_encode_null_len)
+    struct amoeba *am = NULL;
+    void *buf = NULL;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_encode(am, &buf, NULL), AMOEBA_ERR_ARG);
+    ASSERT(buf == NULL);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_encode_empty)
+    struct amoeba *am = NULL;
+    void *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_encode(am, &buf, &len), AMOEBA_OK);
+    ASSERT(buf != NULL);
+    ASSERT_EQ(len, 12);
+    amoeba_free(am);
+    free(buf);
+}
+
+DEFINE_TEST(test_amoeba_encode_decode)
+    struct amoeba *am = NULL;
+    void *buf = NULL;
+    size_t len = 0;
+    uint16_t id = 42, val = 12345;
+    void *data = NULL;
+    size_t data_len = 0;
+
+    // create amoeba w/ 1 item
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, id, &val, sizeof(val)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(am, id, &data, &data_len), AMOEBA_OK);
+    ASSERT_EQ_SIZET(data_len, sizeof(val));
+    ASSERT_EQ_MEM(data, &val, data_len);
+
+    // encode
+    ASSERT_EQ(amoeba_encode(am, &buf, &len), AMOEBA_OK);
+    amoeba_free(am);
+
+    // decode
+    ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_OK);
+    free(buf);
+
+    // verify decoded amoeba has the item
+    data = NULL;
+    data_len = 0;
+    ASSERT_EQ(amoeba_get(am, id, &data, &data_len), AMOEBA_OK);
+    ASSERT_EQ_SIZET(data_len, sizeof(val));
+    ASSERT_EQ_MEM(data, &val, data_len);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_crc32_with_zero_init_crc)
     uint8_t buf[] = { 0x1, 0x2, 0x3, 0x4 };
     ASSERT_EQ_UINT32(crc32(0, (void *)buf, sizeof(buf)), 0xb63cfbcd);

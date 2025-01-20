@@ -1,4 +1,5 @@
 #include "amoeba.h"
+#include "crc32.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -11,7 +12,9 @@
 #define ERROR(_f, ...)
 #endif
 
-#define SIGNATURE       0xC8C8
+#define SIGNATURE       "AM"
+#define MINOR_VERSION   0
+#define PATCH_VERSION   0
 
 #define TYPE_0BYTE      0
 #define TYPE_1BYTE      1
@@ -32,6 +35,20 @@ struct amoeba
 {
     size_t size;
     uint8_t data[0];
+};
+
+struct amoeba_header
+{
+    union {
+        uint16_t u16;
+        uint8_t bytes[2];
+    } signature;
+    struct {
+        uint8_t minor;
+        uint8_t patch;
+    } version;
+    uint32_t crc;
+    uint32_t size;
 };
 
 static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr_t)arr + len); }
@@ -171,6 +188,69 @@ int amoeba_del(struct amoeba **am, uint16_t id)
         return ENOMEM;
 
     return 0;
+}
+
+int amoeba_encode(struct amoeba *am, void **buf, size_t *len)
+{
+    if (!am || !buf || !len)
+        return AMOEBA_ERR_ARG;
+
+    if (am->size > UINT32_MAX)
+        return AMOEBA_ERR_TRUNC;
+
+    *len = sizeof(struct amoeba_header) + am->size;
+    *buf = malloc(*len);
+    if (!(*buf))
+        return AMOEBA_ERR_MEM;
+
+    struct amoeba_header hdr = {
+        .version = {
+            .minor = MINOR_VERSION,
+            .patch = PATCH_VERSION,
+        },
+        .crc = 0,
+        .size = (uint32_t) am->size,
+    };
+    memcpy(&hdr.signature.bytes, SIGNATURE, sizeof(hdr.signature.bytes));
+
+    memcpy(*buf, &hdr, sizeof(hdr));
+    memcpy((void *)((uintptr_t)(*buf) + sizeof(hdr)), am->data, am->size);
+
+    hdr.crc = crc32(0, *buf, *len);
+    memcpy(*buf, &hdr, sizeof(hdr));
+
+    return AMOEBA_OK;
+}
+
+int amoeba_decode(void *buf, size_t len, struct amoeba **am)
+{
+    if (!buf || !am)
+        return AMOEBA_ERR_ARG;
+
+    if (len < sizeof(struct amoeba_header))
+        return AMOEBA_ERR_TRUNC;
+
+    struct amoeba_header *hdr = buf;
+
+    if (memcmp(hdr->signature.bytes, SIGNATURE, sizeof(hdr->signature.bytes)) != 0)
+        return AMOEBA_ERR_SIG;
+
+    if (len != sizeof(*hdr) + hdr->size)
+        return AMOEBA_ERR_SZ;
+
+    uint32_t hdr_crc = hdr->crc;
+    hdr->crc = 0;
+    uint32_t calc_crc = crc32(0, buf, len);
+
+    if (hdr_crc != calc_crc)
+        return AMOEBA_ERR_CRC;
+
+    if (!(*am = malloc(sizeof(**am) + hdr->size)))
+        return AMOEBA_ERR_MEM;
+
+    memcpy((*am)->data, (void *)(hdr + 1), hdr->size);
+    (*am)->size = hdr->size;
+    return AMOEBA_OK;
 }
 
 static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size)
