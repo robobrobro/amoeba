@@ -37,6 +37,7 @@ static void test_fini(void *arg)
 #define ASSERT_EQ(_expr1, _expr2) ASSERT_EQ_WITH_FMT(_expr1, _expr2, int, "%d")
 #define ASSERT_EQ_INT ASSERT_EQ
 #define ASSERT_EQ_SIZET(_expr1, _expr2) ASSERT_EQ_WITH_FMT(_expr1, _expr2, size_t, "%zu")
+#define ASSERT_EQ_UINT32(_expr1, _expr2) ASSERT_EQ_WITH_FMT(_expr1, _expr2, uint32_t, "%u")
 
 #define ASSERT_EQ_MEM(_addr1, _addr2, _len) { \
     char *filename = __FILE__; \
