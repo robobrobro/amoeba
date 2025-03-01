@@ -10,7 +10,7 @@ static void test_fini(void *arg)
 
     if (*errmsg != '\0') {
         printf("failed\n%s\n", errmsg);
-        abort();
+        exit(1);
     }
 
     printf("passed\n");
