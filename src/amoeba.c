@@ -36,6 +36,12 @@ struct amoeba
     uint8_t data[0];
 };
 
+struct amoeba_iter
+{
+    struct amoeba *am;
+    size_t off;
+};
+
 struct amoeba_header
 {
     union {
@@ -249,6 +255,71 @@ int amoeba_decode(void *buf, size_t len, struct amoeba **am)
 
     memcpy((*am)->data, (void *)(hdr + 1), hdr->size);
     (*am)->size = hdr->size;
+    return AMOEBA_OK;
+}
+
+int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter)
+{
+    if (!iter)
+        return AMOEBA_ERR_ARG;
+
+    if (!(*iter)) {
+        if (!am)
+            return AMOEBA_ERR_ARG;
+
+        if (am->size == 0)
+            return AMOEBA_STOP;
+
+        *iter = malloc(sizeof(**iter));
+        if (!(*iter))
+            return AMOEBA_ERR_MEM;
+
+        (*iter)->am = am;
+        (*iter)->off = 0;
+        return AMOEBA_OK;
+    }
+
+    tag *t = (typeof(t)) ((uintptr_t) &((*iter)->am)->data[(*iter)->off]);
+    (*iter)->off += sizeof(*t);
+    size_t val_sz = 0, val_sz_sz = 0;
+    int rc = get_tlv_size((*iter)->am, t, &val_sz, &val_sz_sz);
+
+    if (rc != 0)
+        return rc;
+
+    (*iter)->off += val_sz_sz + val_sz;
+
+    if ((*iter)->off >= (*iter)->am->size) {
+        free(*iter);
+        *iter = NULL;
+        return AMOEBA_STOP;
+    }
+
+    return AMOEBA_OK;
+}
+
+int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *size)
+{
+    if (!iter)
+        return AMOEBA_ERR_ARG;
+
+    tag *t = (typeof(t)) ((uintptr_t) &iter->am->data[iter->off]);
+
+    if (id)
+        *id = tag_get_id(*t);
+
+    size_t val_sz = 0, val_sz_sz = 0;
+    int rc = get_tlv_size(iter->am, t, &val_sz, &val_sz_sz);
+
+    if (rc != 0)
+        return rc;
+
+    if (val && val_sz > 0)
+        *val = &iter->am->data[iter->off + sizeof(*t) + val_sz_sz];
+
+    if (size)
+        *size = val_sz;
+
     return AMOEBA_OK;
 }
 

@@ -5,8 +5,10 @@
 #include <stdint.h>
 
 struct amoeba;
+struct amoeba_iter;
 
 #define AMOEBA_OK           0
+#define AMOEBA_STOP         1   // stop iterating
 #define AMOEBA_ERR_ARG      -1  // invalid arg(s)
 #define AMOEBA_ERR_DATA     -2  // invalid data
 #define AMOEBA_ERR_CRC      -3  // invalid crc
@@ -21,9 +23,11 @@ void amoeba_free(struct amoeba *am);
 int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size);
 int amoeba_del(struct amoeba **am, uint16_t id);
-int amoeba_iter(struct amoeba *am, void *pos, uint16_t *id, void **val, size_t **size);
+int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter);
 int amoeba_decode(void *buf, size_t len, struct amoeba **am);
 int amoeba_encode(struct amoeba *am, void **buf, size_t *len);
+
+int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *size);
 
 #ifndef NDEBUG
 int amoeba_memsize(struct amoeba *am, size_t *size);

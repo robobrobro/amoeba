@@ -71,11 +71,14 @@ DEFINE_TEST(test_amoeba_add_one_byte_del_one_byte)
 
 DEFINE_TEST(test_amoeba_add_two_two_bytes_del_both)
     struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+    uint16_t id;
     uint16_t id1 = 42, val1 = 1234;
     uint16_t id2 = 43, val2 = 5678;
     void *data = NULL;
     size_t sz = 0;
 
+    // create amoeba and add two 2-byte items
     ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
     ASSERT_EQ(amoeba_add(&am, id1, &val1, sizeof(val1)), AMOEBA_OK);
     ASSERT_EQ(amoeba_get(am, id1, &data, &sz), AMOEBA_OK);
@@ -87,6 +90,28 @@ DEFINE_TEST(test_amoeba_add_two_two_bytes_del_both)
     ASSERT(data != NULL);
     ASSERT_EQ_SIZET(sz, sizeof(val2));
     ASSERT_EQ_MEM(data, &val2, sz);
+
+    // create iterator and iterate both items
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_OK);
+    data = NULL;
+    sz = 0;
+    ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ(id, id1);
+    ASSERT(data != NULL);
+    ASSERT_EQ_SIZET(sz, sizeof(val1));
+    ASSERT_EQ_MEM(data, &val1, sz);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_OK);
+    data = NULL;
+    sz = 0;
+    ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ(id, id2);
+    ASSERT(data != NULL);
+    ASSERT_EQ_SIZET(sz, sizeof(val2));
+    ASSERT_EQ_MEM(data, &val2, sz);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_STOP);
+    ASSERT(iter == NULL);
+
+    // delete both items
     ASSERT_EQ(amoeba_del(&am, id1), AMOEBA_OK);
     data = NULL;
     sz = 0;
@@ -102,6 +127,8 @@ DEFINE_TEST(test_amoeba_add_two_two_bytes_del_both)
 
 DEFINE_TEST(test_amoeba_add_four_bytes)
     struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+    uint16_t id = 0;
     uint32_t val = 0xdeadbeef;
     void *data = NULL;
     size_t sz = 0;
@@ -112,6 +139,16 @@ DEFINE_TEST(test_amoeba_add_four_bytes)
     ASSERT(data != NULL);
     ASSERT_EQ_SIZET(sz, sizeof(val));
     ASSERT_EQ_MEM(data, &val, sz);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_OK);
+    data = NULL;
+    sz = 0;
+    ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ(id, 42);
+    ASSERT(data != NULL);
+    ASSERT_EQ_SIZET(sz, sizeof(val));
+    ASSERT_EQ_MEM(data, &val, sz);
+    ASSERT_EQ(amoeba_iterate(NULL, &iter), AMOEBA_STOP);
+    ASSERT(iter == NULL);
     amoeba_free(am);
 }
 
@@ -192,6 +229,29 @@ DEFINE_TEST(test_amoeba_get_invalid_id)
 
 DEFINE_TEST(test_amoeba_del_null_am)
     ASSERT_EQ(amoeba_del(NULL, 42), AMOEBA_ERR_ARG);
+}
+
+DEFINE_TEST(test_amoeba_iterate_null_iter)
+    struct amoeba *am = NULL;
+
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_iterate(am, NULL), AMOEBA_ERR_ARG);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_iterate_null_am)
+    struct amoeba_iter *iter = NULL;
+    ASSERT_EQ(amoeba_iterate(NULL, &iter), AMOEBA_ERR_ARG);
+}
+
+DEFINE_TEST(test_amoeba_iterate_empty)
+    struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_STOP);
+    ASSERT(iter == NULL);
+    amoeba_free(am);
 }
 
 DEFINE_TEST(test_amoeba_del_invalid_id)
