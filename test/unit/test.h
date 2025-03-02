@@ -28,8 +28,10 @@ static void test_fini(void *arg)
 #define ASSERT_EQ_WITH_FMT(_expr1, _expr2, _type, _fmt) { \
     char *filename = __FILE__; \
     int lineno = __LINE__; \
-    if ((_type)(_expr1) != (_type)(_expr2)) { \
-        snprintf(errmsg, sizeof(errmsg), "%s:%d: assertion \"%s == %s\" failed: " _fmt " != " _fmt, filename, lineno, #_expr1, #_expr2, (_type)(_expr1), (_type)(_expr2)); \
+    _type _val1 = (_type)(_expr1); \
+    _type _val2 = (_type)(_expr2); \
+    if (_val1 != _val2) { \
+        snprintf(errmsg, sizeof(errmsg), "%s:%d: assertion \"%s == %s\" failed: " _fmt " != " _fmt, filename, lineno, #_expr1, #_expr2, _val1, _val2); \
         return; \
     } \
 }
