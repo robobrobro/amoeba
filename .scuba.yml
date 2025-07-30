@@ -11,3 +11,7 @@ aliases:
     clean-linux-release: !from_yaml .scuba.common.yml clean_x86_64_linux_release
     clean-windows: !from_yaml .scuba.common.yml clean_x86_64_windows_debug
     clean-windows-release: !from_yaml .scuba.common.yml clean_x86_64_windows_release
+    build-docs:
+      image: foehawk/doc-build:latest
+      script: sphinx-build doc build/doc
+    clean-docs: rm -rf build/doc

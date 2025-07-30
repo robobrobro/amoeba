@@ -7,29 +7,100 @@
 struct amoeba;
 struct amoeba_iter;
 
-#define AMOEBA_OK           0
-#define AMOEBA_STOP         1   // stop iterating
-#define AMOEBA_ERR_ARG      -1  // invalid arg(s)
-#define AMOEBA_ERR_DATA     -2  // invalid data
-#define AMOEBA_ERR_CRC      -3  // invalid crc
-#define AMOEBA_ERR_DNE      -4  // does not exist
-#define AMOEBA_ERR_MEM      -5  // memory allocation failure
-#define AMOEBA_ERR_SIG      -6  // invalid signature
-#define AMOEBA_ERR_SZ       -7  // invalid size (input data or amoeba header)
-#define AMOEBA_ERR_TRUNC    -8  // input data truncated
+#define AMOEBA_OK           0   ///< Returned from any function on success
+#define AMOEBA_STOP         1   ///< Returned from @p amoeba_iterate() when iteration is complete
+#define AMOEBA_ERR_ARG      -1  ///< Invalid arg(s)
+#define AMOEBA_ERR_DATA     -2  ///< Invalid data
+#define AMOEBA_ERR_CRC      -3  ///< Invalid CRC
+#define AMOEBA_ERR_DNE      -4  ///< Does not exist
+#define AMOEBA_ERR_MEM      -5  ///< Memory allocation failure
+#define AMOEBA_ERR_SIG      -6  ///< Invalid signature
+#define AMOEBA_ERR_SZ       -7  ///< Invalid size (input data or amoeba header)
+#define AMOEBA_ERR_TRUNC    -8  ///< Input data truncated
 
+/**
+ * @brief Allocate an amoeba
+ * @param[out] am Allocated amoeba stored in this parameter
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_alloc(struct amoeba **am);
+/**
+ * @brief Free an amoeba
+ * @param[in] am Amoeba to free
+ */
 void amoeba_free(struct amoeba *am);
+/**
+ * @brief Add an item to an amoeba
+ * @param[in,out] am Amoeba to add to
+ * @param[in] id Unique ID of item
+ * @param[in] val Pointer to item value/data
+ * @param[in] size Size, in bytes, of @p val
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
+/**
+ * @brief Get an item from an amoeba
+ * @param[in] am Amoeba from which to get an item
+ * @param[in] id Unique ID of item
+ * @param[out] val Pointer to item value/data
+ * @param[out] size Size, in bytes, of @p val
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size);
+/**
+ * @brief Delete an item from an amoeba
+ * @param[in] am Amoeba from which to delete an item
+ * @param[in] id Unique ID of item
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_del(struct amoeba **am, uint16_t id);
+/**
+ * @brief Iterate items in an amoeba
+ *
+ * The first call creates an iterator, storing it in @p iter.
+ * Subsequent calls advance the iterator.
+ * @param[in] am Amoeba to iterate
+ * @param[in,out] iter Iterator of @p am, which can be passed to @p amoeba_iter_get
+ * to retrieve the current item
+ * @returns
+ *  @p AMOEBA_OK when there are more items to iterate
+ *  @p AMOEBA_STOP when iteration is complete
+ *  @p AMOEBA_ERR_* when an error occurs
+ */
 int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter);
+/**
+ * @brief Decode an amoeba from a buffer
+ * @param[in] buf Buffer containing encoded amoeba
+ * @param[in] len Size, in bytes, of @p buf
+ * @param[out] am Decoded amoeba
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_decode(void *buf, size_t len, struct amoeba **am);
+/**
+ * @brief Encode an amoeba to a buffer
+ * @param[in] am Amoeba to encode
+ * @param[out] buf Buffer to contain encoded amoeba
+ * @param[out] len Size, in bytes, of @p buf
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_encode(struct amoeba *am, void **buf, size_t *len);
-
+/**
+ * @brief Get an item from an amoeba at the iterator's position
+ * @param[in] iter Iterator for an amoeba from which to get an item
+ * @param[out] id Unique ID of item
+ * @param[out] val Pointer to item value/data
+ * @param[out] size Size, in bytes, of @p val
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *size);
 
 #ifndef NDEBUG
+/**
+ * @brief Get the size, in bytes, of the amoeba in memory
+ * @param[in] am Amoeba to get the size of
+ * @param[out] size Size, in bytes, of @p am in memory
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ */
 int amoeba_memsize(struct amoeba *am, size_t *size);
 #endif
 
