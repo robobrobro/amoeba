@@ -15,6 +15,7 @@ subdir('src')
 # Unit tests only run on the native (linux) target
 if not meson.is_cross_build()
   subdir('test/unit')
+  subdir('bench')
 endif
 
 subdir('doc')

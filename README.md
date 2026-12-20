@@ -97,6 +97,35 @@ installed (`pip install sphinx breathe sphinx_rtd_theme`), run `ninja -C <dir> d
 written to `<dir>/doc/html`. The target is skipped automatically if the tools are missing; use
 `-Ddocs=enabled` to make that an error.
 
+### Benchmarks
+
+`bench/bench.c` measures adding, deleting, iterating, encoding (serialization) and decoding
+(deserialization) for 10 to 8000 items with 8 and 1024 byte values. It is built for native
+targets only and is not part of `meson test`. Use a release build for meaningful numbers:
+
+```
+meson setup build/release --buildtype=release -Db_ndebug=true
+meson compile -C build/release
+meson test -C build/release --benchmark --verbose   # or run build/release/bench/bench_amoeba
+```
+
+Each result is the fastest of 5 repetitions, in nanoseconds per item. Sample results (GCC 14,
+1 vCPU cloud VM; absolute numbers vary by machine), 8 byte values:
+
+| Items | add | delete | iterate | encode | decode |
+| ----: | --: | -----: | ------: | -----: | -----: |
+| 10    | 29 ns | 23 ns | 12 ns | 114 ns | 111 ns |
+| 100   | 127 ns | 27 ns | 9 ns | 98 ns | 99 ns |
+| 1000  | 1048 ns | 745 ns | 8 ns | 99 ns | 99 ns |
+| 8000  | 8640 ns | 16232 ns | 8 ns | 99 ns | 101 ns |
+
+* `add` and `delete` cost grows with the number of items: each add scans the existing items
+  to reject duplicate IDs and reallocates, and each delete scans and shifts the following
+  data. Building an amoeba of `n` items is therefore `O(n^2)`.
+* `iterate` is constant per item.
+* `encode` and `decode` are linear and run at roughly 90-100 MiB/s, bounded by the bitwise
+  CRC-32 in `src/crc32.c`.
+
 ## Continuous Integration
 
 GitHub Actions (`.github/workflows/ci.yml`) builds all four variants (Linux and Windows, debug and
