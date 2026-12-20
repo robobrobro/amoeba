@@ -1,5 +1,9 @@
 # amoeba
 
+[![CI](https://github.com/robobrobro/amoeba/actions/workflows/ci.yml/badge.svg)](https://github.com/robobrobro/amoeba/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Frobobrobro.github.io%2Famoeba%2Fcoverage.json)](https://robobrobro.github.io/amoeba/coverage/)
+[![Docs](https://img.shields.io/badge/docs-API-blue)](https://robobrobro.github.io/amoeba/)
+
 * portable type-length-value data format and C library
 * flexible enough that format never has to change 
 * supports C to Python interface over network via serialization  
@@ -92,3 +96,10 @@ API docs are generated with Sphinx, Doxygen, Breathe and the Read the Docs theme
 installed (`pip install sphinx breathe sphinx_rtd_theme`), run `ninja -C <dir> docs`. The HTML is
 written to `<dir>/doc/html`. The target is skipped automatically if the tools are missing; use
 `-Ddocs=enabled` to make that an error.
+
+## Continuous Integration
+
+GitHub Actions (`.github/workflows/ci.yml`) builds all four variants (Linux and Windows, debug and
+release), runs the unit tests, and generates coverage and API docs. Pushes to `master` publish
+the [API docs](https://robobrobro.github.io/amoeba/) and the
+[coverage report](https://robobrobro.github.io/amoeba/coverage/) to GitHub Pages.
