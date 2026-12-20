@@ -63,12 +63,25 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 
 ## Building
 
-To build, install Docker and Scuba and execute one of the Scuba aliases, e.g. `scuba build`.
+Requires [Meson](https://mesonbuild.com) and Ninja, plus a C compiler. Windows builds are
+cross-compiled with `mingw-w64`.
 
-See `.scuba.yml` for a list of supported aliases and build targets.
+| Variant | Setup |
+| ------- | ----- |
+| Linux debug | `meson setup build/debug --buildtype=debug -Db_coverage=true` |
+| Linux release | `meson setup build/release --buildtype=release -Db_ndebug=true` |
+| Windows debug | `meson setup build/win-debug --cross-file cross/x86_64-w64-mingw32.txt --buildtype=debug` |
+| Windows release | `meson setup build/win-release --cross-file cross/x86_64-w64-mingw32.txt --buildtype=release -Db_ndebug=true` |
+
+Then build with `meson compile -C <dir>` and clean with `ninja -C <dir> clean`.
 
 ### Unit Tests
 
-Unit tests are compiled and run during every debug build. Code coverage is generated, but the
-data gets corrupted on subsequent runs, so the build tree must be cleaned between builds with
-`scuba clean`.
+Unit tests are built for native (Linux) targets only. Run them with `meson test -C <dir>`.
+
+### Code Coverage
+
+Configure a build with `-Db_coverage=true`, run the tests, then generate a report with
+`ninja -C <dir> coverage-text` (or `coverage-html`, `coverage-xml`). Reports are written to
+`<dir>/meson-logs`. This requires `gcovr` and `lcov`, and the build must use GCC
+(`CC=gcc meson setup ...`); coverage reports from Clang builds are currently empty or fail.
