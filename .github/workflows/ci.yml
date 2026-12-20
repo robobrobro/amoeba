@@ -97,7 +97,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y doxygen
-          pip install meson ninja sphinx breathe sphinx_rtd_theme
+          pip install meson ninja sphinx breathe furo
       - name: Build docs
         run: |
           meson setup build -Ddocs=enabled
