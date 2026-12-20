@@ -127,6 +127,37 @@ Each result is the fastest of 5 repetitions, in nanoseconds per item. Sample res
 * `encode` and `decode` are linear and run at roughly 90-100 MiB/s, bounded by the bitwise
   CRC-32 in `src/crc32.c`.
 
+## Python Binding
+
+`python/amoeba` is a Python 3 package that wraps the shared library with `ctypes`, so it needs no
+compiler or extra Python packages. An `Amoeba` maps integer IDs (0 to 8191) to `bytes`:
+
+```python
+from amoeba import Amoeba
+
+with Amoeba() as am:
+    am.add(1, b"\x2a")
+    am.add(2, b"hello world")
+    am.get(2)            # b"hello world"
+    am.items()           # [(1, b"*"), (2, b"hello world")]
+    data = am.encode()   # serialized bytes
+
+with Amoeba.decode(data) as am:
+    del am[1]
+    2 in am              # True
+```
+
+Missing IDs raise `KeyError`, invalid or duplicate IDs raise `ValueError`, and library errors
+(for example a bad CRC when decoding) raise `amoeba.AmoebaError` with the `AMOEBA_ERR_*` code.
+
+The shared library is built with the rest of the project (`libamoeba.so`, `libamoeba.dylib` or
+`amoeba.dll`). The package finds it through the `AMOEBA_LIBRARY` environment variable, next to the
+package, or on the system library path. Put `python/` on `PYTHONPATH` to import it. The tests run
+as part of `meson test` when `python3` is available.
+
+Values of 3, 5, 6 or 7 bytes are returned padded to 4 or 8 bytes, because the format has no length
+for those types.
+
 ## Continuous Integration
 
 GitHub Actions (`.github/workflows/ci.yml`) builds all four variants (Linux and Windows, debug and

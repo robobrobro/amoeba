@@ -1,0 +1,242 @@
+"""ctypes wrapper around libamoeba."""
+
+import ctypes
+import ctypes.util
+import os
+import sys
+from pathlib import Path
+
+#: Largest item ID that fits in a tag (13 bits)
+MAX_ID = 0x1FFF
+
+_OK, _STOP = 0, 1
+_ERR_ARG, _ERR_DNE, _ERR_MEM = -1, -4, -5
+_ERR_NAMES = {
+    -1: "ERR_ARG (invalid argument)",
+    -2: "ERR_DATA (invalid data)",
+    -3: "ERR_CRC (invalid CRC)",
+    -4: "ERR_DNE (does not exist)",
+    -5: "ERR_MEM (memory allocation failure)",
+    -6: "ERR_SIG (invalid signature)",
+    -7: "ERR_SZ (invalid size)",
+    -8: "ERR_TRUNC (input data truncated)",
+}
+
+
+class AmoebaError(Exception):
+    """An error reported by libamoeba; ``code`` is the ``AMOEBA_ERR_*`` value."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(_ERR_NAMES.get(code, "error %d" % code))
+
+
+def _library_names():
+    if sys.platform == "win32":
+        return ["amoeba.dll", "libamoeba.dll"]
+    if sys.platform == "darwin":
+        return ["libamoeba.dylib"]
+    return ["libamoeba.so"]
+
+
+def _load():
+    candidates = []
+    env = os.environ.get("AMOEBA_LIBRARY")
+    if env:
+        candidates.append(env)
+    here = Path(__file__).resolve().parent
+    candidates += [str(here / name) for name in _library_names()]
+    found = ctypes.util.find_library("amoeba")
+    if found:
+        candidates.append(found)
+
+    errors = []
+    for path in candidates:
+        try:
+            return ctypes.CDLL(path)
+        except OSError as exc:
+            errors.append("%s: %s" % (path, exc))
+    raise ImportError(
+        "could not load libamoeba; set AMOEBA_LIBRARY to its path"
+        + ("\n" + "\n".join(errors) if errors else "")
+    )
+
+
+def _libc_free():
+    if sys.platform == "win32":
+        return ctypes.cdll.msvcrt.free
+    return ctypes.CDLL(None).free
+
+
+_lib = _load()
+_free = _libc_free()
+_free.argtypes = [ctypes.c_void_p]
+_free.restype = None
+
+_p_void = ctypes.c_void_p
+_pp_void = ctypes.POINTER(ctypes.c_void_p)
+_p_size = ctypes.POINTER(ctypes.c_size_t)
+
+_lib.amoeba_alloc.argtypes = [_pp_void]
+_lib.amoeba_free.argtypes = [_p_void]
+_lib.amoeba_free.restype = None
+_lib.amoeba_add.argtypes = [_pp_void, ctypes.c_uint16, _p_void, ctypes.c_size_t]
+_lib.amoeba_get.argtypes = [_p_void, ctypes.c_uint16, _pp_void, _p_size]
+_lib.amoeba_del.argtypes = [_pp_void, ctypes.c_uint16]
+_lib.amoeba_iterate.argtypes = [_p_void, _pp_void]
+_lib.amoeba_iter_get.argtypes = [
+    _p_void, ctypes.POINTER(ctypes.c_uint16), _pp_void, _p_size
+]
+_lib.amoeba_encode.argtypes = [_p_void, _pp_void, _p_size]
+_lib.amoeba_decode.argtypes = [_p_void, ctypes.c_size_t, _pp_void]
+
+
+def _check(rc):
+    """Raise the Python exception that matches a libamoeba error code."""
+    if rc < 0:
+        if rc == _ERR_MEM:
+            raise MemoryError("libamoeba could not allocate memory")
+        raise AmoebaError(rc)
+
+
+def _check_id(item_id):
+    if not isinstance(item_id, int) or isinstance(item_id, bool):
+        raise TypeError("item ID must be an int, not %s" % type(item_id).__name__)
+    if not 0 <= item_id <= MAX_ID:
+        raise ValueError("item ID must be between 0 and %d" % MAX_ID)
+
+
+class Amoeba:
+    """A collection of items, each a ``bytes`` value stored under an integer ID.
+
+    Item IDs are unique and kept in insertion order. Use as a context manager,
+    or call :meth:`close`, to free the native memory promptly; it is also freed
+    when the object is garbage collected.
+    """
+
+    def __init__(self):
+        self._ptr = ctypes.c_void_p(None)
+        _check(_lib.amoeba_alloc(ctypes.byref(self._ptr)))
+
+    @classmethod
+    def decode(cls, data):
+        """Create an Amoeba from the serialized ``bytes`` produced by :meth:`encode`."""
+        # libamoeba verifies the CRC in place, so it needs a writable copy
+        buf = ctypes.create_string_buffer(bytes(data), len(data))
+        ptr = ctypes.c_void_p(None)
+        _check(_lib.amoeba_decode(buf, len(data), ctypes.byref(ptr)))
+        obj = cls.__new__(cls)
+        obj._ptr = ptr
+        return obj
+
+    def encode(self):
+        """Serialize to ``bytes`` (signature, version, CRC-32, then the items)."""
+        self._require_open()
+        out = ctypes.c_void_p(None)
+        size = ctypes.c_size_t(0)
+        _check(_lib.amoeba_encode(self._ptr, ctypes.byref(out), ctypes.byref(size)))
+        try:
+            return ctypes.string_at(out.value, size.value)
+        finally:
+            _free(out)
+
+    def add(self, item_id, value):
+        """Add an item. Raises ``ValueError`` if ``item_id`` is already present."""
+        self._require_open()
+        _check_id(item_id)
+        value = bytes(value)
+        if item_id in self:
+            raise ValueError("item ID %d already exists" % item_id)
+        buf = ctypes.create_string_buffer(value, len(value)) if value else None
+        _check(_lib.amoeba_add(ctypes.byref(self._ptr), item_id, buf, len(value)))
+
+    def get(self, item_id):
+        """Return the value stored under ``item_id``; ``KeyError`` if absent."""
+        self._require_open()
+        _check_id(item_id)
+        data = ctypes.c_void_p(None)
+        size = ctypes.c_size_t(0)
+        rc = _lib.amoeba_get(self._ptr, item_id, ctypes.byref(data), ctypes.byref(size))
+        if rc == _ERR_DNE:
+            raise KeyError(item_id)
+        _check(rc)
+        # zero-length values leave the data pointer untouched
+        return ctypes.string_at(data.value, size.value) if size.value else b""
+
+    def delete(self, item_id):
+        """Remove an item; ``KeyError`` if absent."""
+        self._require_open()
+        _check_id(item_id)
+        rc = _lib.amoeba_del(ctypes.byref(self._ptr), item_id)
+        if rc == _ERR_DNE:
+            raise KeyError(item_id)
+        _check(rc)
+
+    def items(self):
+        """Return a list of ``(id, value)`` pairs in insertion order.
+
+        The list is built in one pass because libamoeba has no way to release
+        an iterator that is abandoned part way through.
+        """
+        self._require_open()
+        result = []
+        it = ctypes.c_void_p(None)
+        rc = _lib.amoeba_iterate(self._ptr, ctypes.byref(it))
+        while rc == _OK:
+            item_id = ctypes.c_uint16(0)
+            data = ctypes.c_void_p(None)
+            size = ctypes.c_size_t(0)
+            _check(_lib.amoeba_iter_get(
+                it, ctypes.byref(item_id), ctypes.byref(data), ctypes.byref(size)))
+            value = ctypes.string_at(data.value, size.value) if size.value else b""
+            result.append((item_id.value, value))
+            rc = _lib.amoeba_iterate(self._ptr, ctypes.byref(it))
+        if rc != _STOP:
+            _check(rc)
+        return result
+
+    def close(self):
+        """Free the native memory. The object cannot be used afterwards."""
+        if self._ptr.value is not None:
+            _lib.amoeba_free(self._ptr)
+            self._ptr = ctypes.c_void_p(None)
+
+    def _require_open(self):
+        if self._ptr.value is None:
+            raise ValueError("operation on a closed Amoeba")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def __getitem__(self, item_id):
+        return self.get(item_id)
+
+    def __delitem__(self, item_id):
+        self.delete(item_id)
+
+    def __contains__(self, item_id):
+        try:
+            self.get(item_id)
+        except KeyError:
+            return False
+        return True
+
+    def __iter__(self):
+        return iter([item_id for item_id, _ in self.items()])
+
+    def __len__(self):
+        return len(self.items())
+
+    def __repr__(self):
+        if self._ptr.value is None:
+            return "<Amoeba (closed)>"
+        return "<Amoeba items=%d>" % len(self)
