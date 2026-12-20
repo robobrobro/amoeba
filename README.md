@@ -67,7 +67,7 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 
 ## Building
 
-Requires [Meson](https://mesonbuild.com) and Ninja, plus a C compiler. Windows builds are
+Requires [Meson](https://mesonbuild.com) 1.1 or newer and Ninja, plus a C compiler. Windows builds are
 cross-compiled with `mingw-w64`.
 
 | Variant | Setup |
