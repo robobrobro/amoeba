@@ -24,7 +24,9 @@
 #define TYPE_MED        6
 #define TYPE_LRG        7
 
-#define MAX_ID          0xFFF8
+#define TAG_ID_BITS     13
+#define TAG_ID_MASK     ((1u << TAG_ID_BITS) - 1)
+#define MAX_ID          TAG_ID_MASK     ///< Largest ID that fits in a tag
 
 #define MAX_SIZE_SML    0x100
 #define MAX_SIZE_MED    0x10000
@@ -60,9 +62,9 @@ static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr
 
 typedef uint16_t tag;
 
-static inline void tag_set(tag *t, uint8_t type, uint16_t id) { *t = ((type & 0x7) << 13) | (id & 0x1FFF); }
-static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> 13); }
-static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & 0x1FFF); }
+static inline void tag_set(tag *t, uint8_t type, uint16_t id) { *t = (tag)(((type & 0x7) << TAG_ID_BITS) | (id & TAG_ID_MASK)); }
+static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> TAG_ID_BITS); }
+static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & TAG_ID_MASK); }
 static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size);
 static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size);
 

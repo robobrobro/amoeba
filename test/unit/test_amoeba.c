@@ -23,6 +23,38 @@ DEFINE_TEST(test_amoeba_add_invalid_id)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_id_boundary)
+    struct amoeba *am = NULL;
+    uint8_t val = 71, val0 = 1;
+    void *data = NULL;
+    size_t sz = 0;
+
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+
+    // largest ID that fits in a tag is accepted and retrievable
+    ASSERT_EQ(amoeba_add(&am, 0x1FFF, &val, sizeof(val)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(am, 0x1FFF, &data, &sz), AMOEBA_OK);
+    ASSERT(data != NULL);
+    ASSERT_EQ_SIZET(sz, sizeof(val));
+    ASSERT_EQ_MEM(data, &val, sz);
+
+    // IDs that don't fit are rejected rather than truncated onto another ID
+    ASSERT_EQ(amoeba_add(&am, 0x2000, &val0, sizeof(val0)), AMOEBA_ERR_ARG);
+    ASSERT_EQ(amoeba_add(&am, 0xFFF8, &val0, sizeof(val0)), AMOEBA_ERR_ARG);
+    ASSERT_EQ(amoeba_get(am, 0x2000, NULL, NULL), AMOEBA_ERR_ARG);
+    ASSERT_EQ(amoeba_get(am, 0xFFF8, NULL, NULL), AMOEBA_ERR_ARG);
+    ASSERT_EQ(amoeba_del(&am, 0x2000), AMOEBA_ERR_ARG);
+    ASSERT_EQ(amoeba_del(&am, 0xFFF8), AMOEBA_ERR_ARG);
+
+    // the rejected adds did not create an item under ID 0
+    ASSERT_EQ(amoeba_get(am, 0, NULL, NULL), AMOEBA_ERR_DNE);
+
+    // the largest ID can be deleted
+    ASSERT_EQ(amoeba_del(&am, 0x1FFF), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(am, 0x1FFF, NULL, NULL), AMOEBA_ERR_DNE);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_add_null_val)
     struct amoeba *am = NULL;
 
