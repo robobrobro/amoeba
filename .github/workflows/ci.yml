@@ -72,7 +72,8 @@ jobs:
           meson test -C build --print-errorlogs
       - name: Generate reports
         run: |
-          ninja -C build coverage-html coverage-xml coverage-text
+          # run one at a time: the targets share gcov temp files and race when parallel
+          for t in coverage-text coverage-xml coverage-html; do ninja -C build -j1 $t; done
           cat build/meson-logs/coverage.txt
           mkdir -p site/coverage
           cp -r build/meson-logs/coveragereport/. site/coverage/
