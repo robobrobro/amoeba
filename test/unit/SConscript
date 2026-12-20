@@ -1,8 +1,0 @@
-Import('env')
-
-env = env.Clone()
-env.Tool('unit_test')
-env.AppendUnique(LIBS=['amoeba'])
-log = env.UnitTest('test_amoeba', 'test_amoeba.c', gcda_dir=env.subst('$BUILD_DIR_SRC'), title='amoeba')
-
-Return('log')
