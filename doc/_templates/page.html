@@ -1,0 +1,10 @@
+{% extends "!page.html" %}
+
+{#- Furo follows the system light/dark setting unless the visitor has picked a
+    theme. Default first-time visitors to dark; the theme toggle still works. #}
+{% block extrahead %}
+{{ super() }}
+<script>
+  if (!localStorage.getItem("theme")) localStorage.setItem("theme", "dark");
+</script>
+{% endblock %}

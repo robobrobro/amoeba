@@ -92,8 +92,8 @@ Configure a build with `-Db_coverage=true`, run the tests, then generate a repor
 
 ### Documentation
 
-API docs are generated with Sphinx, Doxygen, Breathe and the Read the Docs theme. With those
-installed (`pip install sphinx breathe sphinx_rtd_theme`), run `ninja -C <dir> docs`. The HTML is
+API docs are generated with Sphinx, Doxygen, Breathe and the Furo theme. With those
+installed (`pip install sphinx breathe furo`), run `ninja -C <dir> docs`. The HTML is
 written to `<dir>/doc/html`. The target is skipped automatically if the tools are missing; use
 `-Ddocs=enabled` to make that an error.
 
