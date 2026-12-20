@@ -1,0 +1,2 @@
+option('docs', type: 'feature', value: 'auto',
+  description: 'Sphinx API documentation (requires sphinx-build, doxygen, breathe, sphinx_rtd_theme)')

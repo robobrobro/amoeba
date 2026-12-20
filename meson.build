@@ -16,3 +16,5 @@ subdir('src')
 if not meson.is_cross_build()
   subdir('test/unit')
 endif
+
+subdir('doc')

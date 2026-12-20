@@ -85,3 +85,10 @@ Configure a build with `-Db_coverage=true`, run the tests, then generate a repor
 `ninja -C <dir> coverage-text` (or `coverage-html`, `coverage-xml`). Reports are written to
 `<dir>/meson-logs`. This requires `gcovr` and `lcov`, and the build must use GCC
 (`CC=gcc meson setup ...`); coverage reports from Clang builds are currently empty or fail.
+
+### Documentation
+
+API docs are generated with Sphinx, Doxygen, Breathe and the Read the Docs theme. With those
+installed (`pip install sphinx breathe sphinx_rtd_theme`), run `ninja -C <dir> docs`. The HTML is
+written to `<dir>/doc/html`. The target is skipped automatically if the tools are missing; use
+`-Ddocs=enabled` to make that an error.
