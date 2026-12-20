@@ -55,6 +55,64 @@ DEFINE_TEST(test_amoeba_id_boundary)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_value_sizes_keep_exact_length)
+    // extra = bytes stored beyond the value itself: none for the fixed-width
+    // types (0, 1, 2, 4 and 8 bytes), a length prefix for everything else.
+    // In particular, sizes 3, 5, 6 and 7 must not be padded.
+    static const struct { size_t size, extra; } cases[] = {
+        {0, 0}, {1, 0}, {2, 0}, {3, 1}, {4, 0}, {5, 1}, {6, 1}, {7, 1}, {8, 0},
+        {9, 1}, {16, 1}, {255, 1}, {256, 2}, {1000, 2}, {0xFFFF, 2}, {0x10000, 4},
+    };
+    uint8_t val[0x10000];
+    struct amoeba *am = NULL;
+    void *buf = NULL;
+    size_t hdr_len = 0;
+
+    for (size_t i = 0; i < sizeof(val); i++)
+        val[i] = (uint8_t)(i * 7 + 1);
+
+    // size of the header alone
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_encode(am, &buf, &hdr_len), AMOEBA_OK);
+    free(buf);
+    amoeba_free(am);
+
+    for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
+        size_t size = cases[c].size;
+        void *data = NULL;
+        size_t sz = 0, len = 0;
+        struct amoeba *decoded = NULL;
+
+        am = NULL;
+        buf = NULL;
+        ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+        ASSERT_EQ(amoeba_add(&am, 7, size ? val : NULL, size), AMOEBA_OK);
+
+        // value comes back with its original length and contents
+        ASSERT_EQ(amoeba_get(am, 7, &data, &sz), AMOEBA_OK);
+        ASSERT_EQ_SIZET(sz, size);
+        if (size)
+            ASSERT_EQ_MEM(data, val, size);
+
+        // nothing but the tag, optional length prefix and value is stored
+        ASSERT_EQ(amoeba_encode(am, &buf, &len), AMOEBA_OK);
+        ASSERT_EQ_SIZET(len, hdr_len + sizeof(uint16_t) + cases[c].extra + size);
+
+        // and it survives a round trip through the encoded form
+        data = NULL;
+        sz = 0;
+        ASSERT_EQ(amoeba_decode(buf, len, &decoded), AMOEBA_OK);
+        ASSERT_EQ(amoeba_get(decoded, 7, &data, &sz), AMOEBA_OK);
+        ASSERT_EQ_SIZET(sz, size);
+        if (size)
+            ASSERT_EQ_MEM(data, val, size);
+
+        free(buf);
+        amoeba_free(decoded);
+        amoeba_free(am);
+    }
+}
+
 DEFINE_TEST(test_amoeba_add_null_val)
     struct amoeba *am = NULL;
 

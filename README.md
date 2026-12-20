@@ -53,12 +53,10 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 ```
 
 * `id` too big -> `EINVAL`
-* `len < 3 ? am->size += sizeof(struct tag) + len`
-* `3 <= len <= 4 ? am->size += sizeof(struct tag) + 4`
-* `5 <= len <= 8 ? am->size += sizeof(struct tag) + 8`
-* `9 <= len <= 256 ? am->size += sizeof(struct tag) + 1 + len`
-* `256 < len <= 2^16 ? am->size += sizeof(struct tag) + 2 + len`
-* `2^16 < len <= 2^32 ? am->size += sizeof(struct tag) + 4 + len`
+* `len` of `0`, `1`, `2`, `4` or `8` -> fixed-width type: `am->size += sizeof(struct tag) + len`
+* `len` of `3`, `5`, `6`, `7` or `9 <= len < 256` -> `am->size += sizeof(struct tag) + 1 + len`
+* `256 <= len < 2^16` -> `am->size += sizeof(struct tag) + 2 + len`
+* `2^16 <= len <= 2^32` -> `am->size += sizeof(struct tag) + 4 + len`
 * `realloc(am, am->size)`
 * `struct *tag = (uintptr_t) am + old size`
 * `tag->type, tag->id = type, id`
