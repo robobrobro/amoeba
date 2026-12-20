@@ -87,7 +87,8 @@ Unit tests are built for native (Linux) targets only. Run them with `meson test 
 
 Configure a build with `-Db_coverage=true`, run the tests, then generate a report with
 `ninja -C <dir> coverage-text` (or `coverage-html`, `coverage-xml`). Reports are written to
-`<dir>/meson-logs`. This requires `gcovr` and `lcov`, and the build must use GCC
+`<dir>/meson-logs`. Only the library (`src/`) is measured: the unit tests and benchmarks are built
+without coverage instrumentation. This requires `gcovr` and `lcov`, and the build must use GCC
 (`CC=gcc meson setup ...`); coverage reports from Clang builds are currently empty or fail.
 
 ### Documentation
