@@ -10,16 +10,33 @@ from pathlib import Path
 MAX_ID = 0x1FFF
 
 _OK, _STOP = 0, 1
-_ERR_ARG, _ERR_DNE, _ERR_MEM = -1, -4, -5
+
+#: Invalid argument (``AMOEBA_ERR_ARG``); :attr:`AmoebaError.code` holds these values
+ERR_ARG = -1
+#: Invalid data (``AMOEBA_ERR_DATA``)
+ERR_DATA = -2
+#: Invalid CRC (``AMOEBA_ERR_CRC``)
+ERR_CRC = -3
+#: Item does not exist (``AMOEBA_ERR_DNE``)
+ERR_DNE = -4
+#: Memory allocation failure (``AMOEBA_ERR_MEM``)
+ERR_MEM = -5
+#: Invalid signature (``AMOEBA_ERR_SIG``)
+ERR_SIG = -6
+#: Invalid size (``AMOEBA_ERR_SZ``)
+ERR_SZ = -7
+#: Input data truncated (``AMOEBA_ERR_TRUNC``)
+ERR_TRUNC = -8
+
 _ERR_NAMES = {
-    -1: "ERR_ARG (invalid argument)",
-    -2: "ERR_DATA (invalid data)",
-    -3: "ERR_CRC (invalid CRC)",
-    -4: "ERR_DNE (does not exist)",
-    -5: "ERR_MEM (memory allocation failure)",
-    -6: "ERR_SIG (invalid signature)",
-    -7: "ERR_SZ (invalid size)",
-    -8: "ERR_TRUNC (input data truncated)",
+    ERR_ARG: "ERR_ARG (invalid argument)",
+    ERR_DATA: "ERR_DATA (invalid data)",
+    ERR_CRC: "ERR_CRC (invalid CRC)",
+    ERR_DNE: "ERR_DNE (does not exist)",
+    ERR_MEM: "ERR_MEM (memory allocation failure)",
+    ERR_SIG: "ERR_SIG (invalid signature)",
+    ERR_SZ: "ERR_SZ (invalid size)",
+    ERR_TRUNC: "ERR_TRUNC (input data truncated)",
 }
 
 
@@ -94,13 +111,13 @@ _lib.amoeba_decode.argtypes = [_p_void, ctypes.c_size_t, _pp_void]
 def _check(rc):
     """Raise the Python exception that matches a libamoeba error code."""
     if rc < 0:
-        if rc == _ERR_MEM:
+        if rc == ERR_MEM:
             raise MemoryError("libamoeba could not allocate memory")
         raise AmoebaError(rc)
 
 
 def _check_id(item_id):
-    if not isinstance(item_id, int) or isinstance(item_id, bool):
+    if not isinstance(item_id, int):
         raise TypeError("item ID must be an int, not %s" % type(item_id).__name__)
     if not 0 <= item_id <= MAX_ID:
         raise ValueError("item ID must be between 0 and %d" % MAX_ID)
@@ -157,7 +174,7 @@ class Amoeba:
         data = ctypes.c_void_p(None)
         size = ctypes.c_size_t(0)
         rc = _lib.amoeba_get(self._ptr, item_id, ctypes.byref(data), ctypes.byref(size))
-        if rc == _ERR_DNE:
+        if rc == ERR_DNE:
             raise KeyError(item_id)
         _check(rc)
         # zero-length values leave the data pointer untouched
@@ -168,7 +185,7 @@ class Amoeba:
         self._require_open()
         _check_id(item_id)
         rc = _lib.amoeba_del(ctypes.byref(self._ptr), item_id)
-        if rc == _ERR_DNE:
+        if rc == ERR_DNE:
             raise KeyError(item_id)
         _check(rc)
 

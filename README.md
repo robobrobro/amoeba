@@ -67,8 +67,8 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 
 ## Building
 
-Requires [Meson](https://mesonbuild.com) 1.1 or newer and Ninja, plus a C compiler. Windows builds are
-cross-compiled with `mingw-w64`.
+Requires [Meson](https://mesonbuild.com) 1.1 or newer, Ninja, a C compiler and Python 3 (the Python
+binding's tests always run with the unit tests). Windows builds are cross-compiled with `mingw-w64`.
 
 | Variant | Setup |
 | ------- | ----- |
@@ -148,15 +148,14 @@ with Amoeba.decode(data) as am:
 ```
 
 Missing IDs raise `KeyError`, invalid or duplicate IDs raise `ValueError`, and library errors
-(for example a bad CRC when decoding) raise `amoeba.AmoebaError` with the `AMOEBA_ERR_*` code.
+(for example a bad CRC when decoding) raise `amoeba.AmoebaError`, whose `code` is one of the
+`amoeba.ERR_*` constants.
 
 The shared library is built with the rest of the project (`libamoeba.so`, `libamoeba.dylib` or
 `amoeba.dll`). The package finds it through the `AMOEBA_LIBRARY` environment variable, next to the
 package, or on the system library path. Put `python/` on `PYTHONPATH` to import it. The tests run
-as part of `meson test` when `python3` is available.
-
-Values of 3, 5, 6 or 7 bytes are returned padded to 4 or 8 bytes, because the format has no length
-for those types.
+as part of `meson test`, and the API is documented in the generated HTML docs (`ninja docs`)
+under "Python binding".
 
 ## Continuous Integration
 

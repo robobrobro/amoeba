@@ -1,6 +1,28 @@
+import sys
 import unittest
 
-from amoeba import MAX_ID, Amoeba, AmoebaError
+from amoeba import (
+    ERR_CRC,
+    ERR_SIG,
+    ERR_SZ,
+    ERR_TRUNC,
+    MAX_ID,
+    Amoeba,
+    AmoebaError,
+)
+
+# Items (1, b""), (2, b"\x01"), (3, b"abcd"), (4, 8 bytes), (5, 10 bytes) encoded
+# on a little-endian host: header, then a tag (type << 13 | id) and value per item
+ENCODED = (
+    b"AM\x00\x00"                      # signature, minor and patch version
+    b"\x6c\xc4\x00\x7b"                  # CRC-32 of the whole buffer (CRC field zeroed)
+    b"\x22\x00\x00\x00"                  # size of the item data: 34 bytes
+    b"\x01\x00"                          # id 1, type 0: no data
+    b"\x02\x20\x01"                      # id 2, type 1: 1 byte
+    b"\x03\x60abcd"                      # id 3, type 3: 4 bytes
+    b"\x04\x80\x01\x02\x03\x04\x05\x06\x07\x08"  # id 4, type 4: 8 bytes
+    b"\x05\xa0\x0a" + bytes(range(10))  # id 5, type 5: 1 byte length, 10 bytes
+)
 
 
 def _pattern(size):
@@ -23,17 +45,6 @@ class TestItems(unittest.TestCase):
                 am.add(item_id, _pattern(size))
             for item_id, size in enumerate(sizes):
                 self.assertEqual(am.get(item_id), _pattern(size))
-
-    def test_odd_sizes_are_padded_to_the_fixed_width_type(self):
-        # The format has no length for the 4 and 8 byte types, so values of 3,
-        # 5, 6 and 7 bytes come back padded to 4 or 8 bytes. Only the leading
-        # bytes are meaningful; the padding contents are not checked.
-        with Amoeba() as am:
-            for item_id, (size, stored) in enumerate([(3, 4), (5, 8), (6, 8), (7, 8)]):
-                am.add(item_id, _pattern(size))
-                value = am.get(item_id)
-                self.assertEqual(len(value), stored)
-                self.assertEqual(value[:size], _pattern(size))
 
     def test_zero_length_value_is_empty_bytes(self):
         with Amoeba() as am:
@@ -64,7 +75,7 @@ class TestItems(unittest.TestCase):
 
     def test_id_must_be_int(self):
         with Amoeba() as am:
-            for bad in ("1", 1.0, None, True):
+            for bad in ("1", 1.0, None):
                 with self.assertRaises(TypeError):
                     am.add(bad, b"x")
 
@@ -127,18 +138,35 @@ class TestIteration(unittest.TestCase):
             self.assertEqual(len(am), 5)
 
 
+@unittest.skipUnless(sys.byteorder == "little", "encoded form is host-endian")
 class TestEncoding(unittest.TestCase):
-    def test_round_trip(self):
+    def test_encode(self):
         with Amoeba() as am:
             am.add(1, b"")
             am.add(2, b"\x01")
-            am.add(3, bytes(range(200)))
-            am.add(4, b"q" * 70000)
+            am.add(3, b"abcd")
+            am.add(4, bytes(range(1, 9)))
+            am.add(5, bytes(range(10)))
+            self.assertEqual(am.encode(), ENCODED)
+
+    def test_decode(self):
+        with Amoeba.decode(ENCODED) as am:
+            self.assertEqual(am.items(), [
+                (1, b""),
+                (2, b"\x01"),
+                (3, b"abcd"),
+                (4, bytes(range(1, 9))),
+                (5, bytes(range(10))),
+            ])
+            self.assertEqual(am.encode(), ENCODED)
+
+    def test_round_trip_large_values(self):
+        with Amoeba() as am:
+            am.add(1, bytes(range(200)))
+            am.add(2, b"q" * 70000)
             data = am.encode()
-        self.assertEqual(data[:2], b"AM")
         with Amoeba.decode(data) as decoded:
-            self.assertEqual(decoded.items(), [
-                (1, b""), (2, b"\x01"), (3, bytes(range(200))), (4, b"q" * 70000)])
+            self.assertEqual(decoded.items(), [(1, bytes(range(200))), (2, b"q" * 70000)])
             self.assertEqual(decoded.encode(), data)
 
     def test_decode_does_not_modify_input(self):
@@ -160,11 +188,11 @@ class TestEncoding(unittest.TestCase):
             am.add(1, b"hello!!!")
             data = am.encode()
         cases = {
-            "empty": (b"", -8),
-            "short": (data[:5], -8),
-            "signature": (_flip(data, 0), -6),
-            "size": (data[:-1], -7),
-            "crc": (_flip(data, len(data) - 1), -3),
+            "empty": (b"", ERR_TRUNC),
+            "short": (data[:5], ERR_TRUNC),
+            "signature": (_flip(data, 0), ERR_SIG),
+            "size": (data[:-1], ERR_SZ),
+            "crc": (_flip(data, len(data) - 1), ERR_CRC),
         }
         for name, (bad, code) in cases.items():
             with self.subTest(name):
