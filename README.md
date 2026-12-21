@@ -67,8 +67,8 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 
 ## Building
 
-Requires [Meson](https://mesonbuild.com) 1.1 or newer and Ninja, plus a C compiler. Windows builds are
-cross-compiled with `mingw-w64`.
+Requires [Meson](https://mesonbuild.com) 1.1 or newer, Ninja, a C compiler and Python 3 (the Python
+binding's tests always run with the unit tests). Windows builds are cross-compiled with `mingw-w64`.
 
 | Variant | Setup |
 | ------- | ----- |
@@ -126,6 +126,36 @@ Each result is the fastest of 5 repetitions, in nanoseconds per item. Sample res
 * `iterate` is constant per item.
 * `encode` and `decode` are linear and run at roughly 90-100 MiB/s, bounded by the bitwise
   CRC-32 in `src/crc32.c`.
+
+## Python Binding
+
+`python/amoeba` is a Python 3 package that wraps the shared library with `ctypes`, so it needs no
+compiler or extra Python packages. An `Amoeba` maps integer IDs (0 to 8191) to `bytes`:
+
+```python
+from amoeba import Amoeba
+
+with Amoeba() as am:
+    am.add(1, b"\x2a")
+    am.add(2, b"hello world")
+    am.get(2)            # b"hello world"
+    am.items()           # [(1, b"*"), (2, b"hello world")]
+    data = am.encode()   # serialized bytes
+
+with Amoeba.decode(data) as am:
+    del am[1]
+    2 in am              # True
+```
+
+Missing IDs raise `KeyError`, invalid or duplicate IDs raise `ValueError`, and library errors
+(for example a bad CRC when decoding) raise `amoeba.AmoebaError`, whose `code` is one of the
+`amoeba.ERR_*` constants.
+
+The shared library is built with the rest of the project (`libamoeba.so`, `libamoeba.dylib` or
+`amoeba.dll`). The package finds it through the `AMOEBA_LIBRARY` environment variable, next to the
+package, or on the system library path. Put `python/` on `PYTHONPATH` to import it. The tests run
+as part of `meson test`, and the API is documented in the generated HTML docs (`ninja docs`)
+under "Python binding".
 
 ## Continuous Integration
 
