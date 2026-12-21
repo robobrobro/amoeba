@@ -37,9 +37,10 @@ def _flip(data, offset):
 
 class TestItems(unittest.TestCase):
     def test_add_and_get_every_size_class(self):
-        # the fixed-width types (0, 1, 2, 4 and 8 bytes), then the 1, 2 and 4
-        # byte length types. These sizes round-trip exactly.
-        sizes = [0, 1, 2, 4, 8, 9, 255, 256, 1000, 65535, 65536, 70000]
+        # the fixed-width types (0, 1, 2, 4 and 8 bytes) and the 1, 2 and 4
+        # byte length types. Every size round-trips exactly, including those
+        # (3, 5, 6 and 7) that don't fill a fixed-width type.
+        sizes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 255, 256, 1000, 65535, 65536, 70000]
         with Amoeba() as am:
             for item_id, size in enumerate(sizes):
                 am.add(item_id, _pattern(size))

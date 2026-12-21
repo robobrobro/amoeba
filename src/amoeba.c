@@ -115,11 +115,15 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
         type = TYPE_2BYTE;
         alloc_size += 2;
     }
-    else if (size <= 4) {
+    // The 4 and 8 byte types carry no length, so use them only for values that
+    // fill them exactly. Other sizes (3, 5, 6, 7, ...) get a length prefix
+    // rather than padding, so no uninitialized bytes are stored or encoded and
+    // the original length is preserved.
+    else if (size == 4) {
         type = TYPE_4BYTE;
         alloc_size += 4;
     }
-    else if (size <= 8) {
+    else if (size == 8) {
         type = TYPE_8BYTE;
         alloc_size += 8;
     }
