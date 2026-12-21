@@ -27,6 +27,8 @@ ERR_SIG = -6
 ERR_SZ = -7
 #: Input data truncated (``AMOEBA_ERR_TRUNC``)
 ERR_TRUNC = -8
+#: An item with that ID already exists (``AMOEBA_ERR_EXISTS``)
+ERR_EXISTS = -9
 
 _ERR_NAMES = {
     ERR_ARG: "ERR_ARG (invalid argument)",
@@ -37,6 +39,7 @@ _ERR_NAMES = {
     ERR_SIG: "ERR_SIG (invalid signature)",
     ERR_SZ: "ERR_SZ (invalid size)",
     ERR_TRUNC: "ERR_TRUNC (input data truncated)",
+    ERR_EXISTS: "ERR_EXISTS (item already exists)",
 }
 
 
@@ -162,10 +165,11 @@ class Amoeba:
         self._require_open()
         _check_id(item_id)
         value = bytes(value)
-        if item_id in self:
-            raise ValueError("item ID %d already exists" % item_id)
         buf = ctypes.create_string_buffer(value, len(value)) if value else None
-        _check(_lib.amoeba_add(ctypes.byref(self._ptr), item_id, buf, len(value)))
+        rc = _lib.amoeba_add(ctypes.byref(self._ptr), item_id, buf, len(value))
+        if rc == ERR_EXISTS:
+            raise ValueError("item ID %d already exists" % item_id)
+        _check(rc)
 
     def get(self, item_id):
         """Return the value stored under ``item_id``; ``KeyError`` if absent."""
