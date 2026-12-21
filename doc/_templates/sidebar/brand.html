@@ -1,0 +1,6 @@
+{#- Furo's sidebar brand, plus the version under the project name (as on Read
+    the Docs). The version is the git describe output of the documented commit. #}
+<a class="sidebar-brand" href="{{ pathto(master_doc) }}">
+  <span class="sidebar-brand-text">{{ docstitle }}</span>
+  <span class="sidebar-version" style="font-size: var(--font-size--small); color: var(--color-foreground-muted); text-align: center">{{ release }}</span>
+</a>
