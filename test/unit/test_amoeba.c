@@ -113,6 +113,39 @@ DEFINE_TEST(test_amoeba_value_sizes_keep_exact_length)
     }
 }
 
+DEFINE_TEST(test_amoeba_add_duplicate_id)
+    struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+    uint32_t val1 = 0xdeadbeef, val2 = 0xcafebabe;
+    uint8_t other = 7;
+    void *data = NULL;
+    size_t sz = 0;
+    int count = 0;
+
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 42, &val1, sizeof(val1)), AMOEBA_OK);
+
+    // same size, different size, and zero length: all rejected
+    ASSERT_EQ(amoeba_add(&am, 42, &val2, sizeof(val2)), AMOEBA_ERR_EXISTS);
+    ASSERT_EQ(amoeba_add(&am, 42, &other, sizeof(other)), AMOEBA_ERR_EXISTS);
+    ASSERT_EQ(amoeba_add(&am, 42, NULL, 0), AMOEBA_ERR_EXISTS);
+
+    // the original item is untouched and nothing was added
+    ASSERT_EQ(amoeba_get(am, 42, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_SIZET(sz, sizeof(val1));
+    ASSERT_EQ_MEM(data, &val1, sz);
+    for (int rc = amoeba_iterate(am, &iter); rc == AMOEBA_OK; rc = amoeba_iterate(am, &iter))
+        count++;
+    ASSERT_EQ(count, 1);
+
+    // after deleting, the ID can be added again
+    ASSERT_EQ(amoeba_del(&am, 42), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 42, &val2, sizeof(val2)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(am, 42, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_MEM(data, &val2, sz);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_add_null_val)
     struct amoeba *am = NULL;
 

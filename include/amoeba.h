@@ -17,6 +17,7 @@ struct amoeba_iter;
 #define AMOEBA_ERR_SIG      -6  ///< Invalid signature
 #define AMOEBA_ERR_SZ       -7  ///< Invalid size (input data or amoeba header)
 #define AMOEBA_ERR_TRUNC    -8  ///< Input data truncated
+#define AMOEBA_ERR_EXISTS   -9  ///< An item with that ID already exists
 
 /**
  * @brief Allocate an amoeba
@@ -35,7 +36,9 @@ void amoeba_free(struct amoeba *am);
  * @param[in] id Unique ID of item
  * @param[in] val Pointer to item value/data
  * @param[in] size Size, in bytes, of @p val
- * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_* otherwise
+ * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_EXISTS if an item with @p id
+ * is already present (the existing item is left unchanged); @p AMOEBA_ERR_*
+ * otherwise
  */
 int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 /**

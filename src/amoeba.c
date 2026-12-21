@@ -98,7 +98,10 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
     if (!am)
         return AMOEBA_ERR_ARG;
 
-    if ((rc = amoeba_get(*am, id, NULL, NULL)) != AMOEBA_ERR_DNE)
+    rc = amoeba_get(*am, id, NULL, NULL);
+    if (rc == AMOEBA_OK)
+        return AMOEBA_ERR_EXISTS;
+    if (rc != AMOEBA_ERR_DNE)
         return rc;
 
     if ((size == 0 && val) || (size > 0 && !val) || size > MAX_SIZE_LRG)
