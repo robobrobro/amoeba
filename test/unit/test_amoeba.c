@@ -585,6 +585,34 @@ DEFINE_TEST(test_amoeba_del_realloc_failure_still_deletes)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_items_at_odd_offsets)
+    // a 1-byte item puts every following tag and length at an odd offset
+    struct amoeba *am = NULL, *dec = NULL;
+    uint8_t one = 0x5a, med[300], lrg[70000];
+    void *buf, *data;
+    size_t len, sz;
+    memset(med, 0x11, sizeof(med));
+    memset(lrg, 0x22, sizeof(lrg));
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 1, &one, 1), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 2, med, sizeof(med)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 3, &one, 1), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 4, lrg, sizeof(lrg)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_encode(am, &buf, &len), AMOEBA_OK);
+    ASSERT_EQ(amoeba_decode(buf, len, &dec), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(dec, 2, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_SIZET(sz, sizeof(med));
+    ASSERT_EQ_MEM(data, med, sizeof(med));
+    ASSERT_EQ(amoeba_get(dec, 4, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_SIZET(sz, sizeof(lrg));
+    ASSERT_EQ_MEM(data, lrg, sizeof(lrg));
+    ASSERT_EQ(amoeba_del(&dec, 3), AMOEBA_OK);
+    ASSERT_EQ(amoeba_get(dec, 4, &data, &sz), AMOEBA_OK);
+    free(buf);
+    amoeba_free(dec);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_encode_null_am)
     void *buf = NULL;
     size_t len = 0;
