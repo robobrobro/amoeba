@@ -5,6 +5,14 @@
 #include <errno.h>
 #include <string.h>
 
+// Linked in place of realloc (see test/unit/meson.build); fails when asked to
+void *__real_realloc(void *ptr, size_t size);
+static int realloc_fails;
+void *__wrap_realloc(void *ptr, size_t size)
+{
+    return realloc_fails ? NULL : __real_realloc(ptr, size);
+}
+
 DEFINE_TEST(test_amoeba_alloc_null_am)
     ASSERT_EQ(amoeba_alloc(NULL), AMOEBA_ERR_ARG);
 }
@@ -532,6 +540,48 @@ DEFINE_TEST(test_amoeba_decode_unsupported_version)
 DEFINE_TEST(test_amoeba_decode_newer_patch_version)
     struct amoeba *am = NULL;
     ASSERT_EQ(decode_body(NULL, 0, 0, 1, &am), AMOEBA_OK);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_add_realloc_failure_keeps_amoeba)
+    struct amoeba *am = NULL, *before;
+    uint32_t val = 0x11223344;
+    void *data;
+    size_t sz;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 1, &val, sizeof(val)), AMOEBA_OK);
+    before = am;
+
+    realloc_fails = 1;
+    int rc = amoeba_add(&am, 2, &val, sizeof(val));
+    realloc_fails = 0;
+
+    ASSERT_EQ(rc, AMOEBA_ERR_MEM);
+    ASSERT(am == before);
+    ASSERT_EQ(amoeba_get(am, 1, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_SIZET(sz, sizeof(val));
+    ASSERT_EQ(amoeba_get(am, 2, &data, &sz), AMOEBA_ERR_DNE);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_del_realloc_failure_still_deletes)
+    struct amoeba *am = NULL;
+    uint32_t val = 0x11223344;
+    void *data;
+    size_t sz;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 1, &val, sizeof(val)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 2, &val, sizeof(val)), AMOEBA_OK);
+
+    realloc_fails = 1;
+    int rc = amoeba_del(&am, 1);
+    realloc_fails = 0;
+
+    ASSERT_EQ(rc, AMOEBA_OK);
+    ASSERT(am != NULL);
+    ASSERT_EQ(amoeba_get(am, 1, &data, &sz), AMOEBA_ERR_DNE);
+    ASSERT_EQ(amoeba_get(am, 2, &data, &sz), AMOEBA_OK);
+    ASSERT_EQ_MEM(data, &val, sizeof(val));
     amoeba_free(am);
 }
 
