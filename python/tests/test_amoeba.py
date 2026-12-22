@@ -1,11 +1,15 @@
+import struct
 import sys
 import unittest
+import zlib
 
 from amoeba import (
     ERR_CRC,
+    ERR_DATA,
     ERR_SIG,
     ERR_SZ,
     ERR_TRUNC,
+    ERR_VER,
     MAX_ID,
     Amoeba,
     AmoebaError,
@@ -183,6 +187,20 @@ class TestEncoding(unittest.TestCase):
             data = am.encode()
         with Amoeba.decode(data) as decoded:
             self.assertEqual(len(decoded), 0)
+
+    def test_decode_rejects_bad_items_and_version(self):
+        def wrap(body, minor=0):
+            def header(crc):
+                return b"AM" + bytes([minor, 0]) + struct.pack("=II", crc, len(body))
+            return header(zlib.crc32(header(0) + body)) + body
+
+        for data, code in (
+            (wrap(struct.pack("=HB", 0xA001, 255)), ERR_DATA),
+            (wrap(b"", minor=1), ERR_VER),
+        ):
+            with self.assertRaises(AmoebaError) as ctx:
+                Amoeba.decode(data)
+            self.assertEqual(ctx.exception.code, code)
 
     def test_decode_errors(self):
         with Amoeba() as am:

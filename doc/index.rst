@@ -67,3 +67,4 @@ Missing IDs raise :exc:`KeyError`, invalid or duplicate IDs raise
 .. autodata:: amoeba.ERR_TRUNC
 
 .. autodata:: amoeba.ERR_EXISTS
+.. autodata:: amoeba.ERR_VER

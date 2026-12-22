@@ -456,6 +456,85 @@ DEFINE_TEST(test_amoeba_decode_empty)
     amoeba_free(am);
 }
 
+/* Decode items wrapped in a header with a correct CRC (little-endian host) */
+static int decode_body(const uint8_t *body, uint8_t size, uint8_t minor, uint8_t patch, struct amoeba **am)
+{
+    uint8_t buf[64] = { 'A', 'M', minor, patch, 0, 0, 0, 0, size };
+    if (size)
+        memcpy(buf + 12, body, size);
+    uint32_t crc = crc32(0, buf, 12 + (size_t)size);
+    memcpy(buf + 4, &crc, sizeof(crc));
+    return amoeba_decode(buf, 12 + (size_t)size, am);
+}
+
+DEFINE_TEST(test_amoeba_decode_truncated_tag)
+    const uint8_t body[] = { 0x01 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_truncated_value)
+    const uint8_t body[] = { 0x01, 0x80 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_truncated_small_length)
+    const uint8_t body[] = { 0x01, 0xa0 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_truncated_medium_length)
+    const uint8_t body[] = { 0x01, 0xc0, 0x01 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_truncated_large_length)
+    const uint8_t body[] = { 0x01, 0xe0, 0x01, 0x00, 0x00 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_oversized_small_value)
+    const uint8_t body[] = { 0x01, 0xa0, 0x02, 0x41 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_oversized_large_value)
+    const uint8_t body[] = { 0x01, 0xe0, 0xff, 0xff, 0xff, 0xff };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_duplicate_id)
+    const uint8_t body[] = { 0x01, 0x00, 0x01, 0x00 };
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(body, sizeof(body), 0, 0, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_unsupported_version)
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(NULL, 0, 1, 0, &am), AMOEBA_ERR_VER);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_newer_patch_version)
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(NULL, 0, 0, 1, &am), AMOEBA_OK);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_encode_null_am)
     void *buf = NULL;
     size_t len = 0;

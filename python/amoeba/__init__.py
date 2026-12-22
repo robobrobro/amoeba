@@ -16,6 +16,7 @@ from ._amoeba import (
     ERR_SIG,
     ERR_SZ,
     ERR_TRUNC,
+    ERR_VER,
     MAX_ID,
     Amoeba,
     AmoebaError,
@@ -34,4 +35,5 @@ __all__ = [
     "ERR_SIG",
     "ERR_SZ",
     "ERR_TRUNC",
+    "ERR_VER",
 ]
