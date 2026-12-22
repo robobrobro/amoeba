@@ -67,6 +67,7 @@ static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> TAG_ID_BITS); 
 static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & TAG_ID_MASK); }
 static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size);
 static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size);
+static int validate_items(struct amoeba *am);
 
 int amoeba_alloc(struct amoeba **am)
 {
@@ -252,6 +253,10 @@ int amoeba_decode(void *buf, size_t len, struct amoeba **am)
     if (len != sizeof(*hdr) + hdr->size)
         return AMOEBA_ERR_SZ;
 
+    // Before 1.0 the minor version marks incompatible layouts; patches do not
+    if (hdr->version.minor != MINOR_VERSION)
+        return AMOEBA_ERR_VER;
+
     uint32_t hdr_crc = hdr->crc;
     hdr->crc = 0;
     uint32_t calc_crc = crc32(0, buf, len);
@@ -259,11 +264,56 @@ int amoeba_decode(void *buf, size_t len, struct amoeba **am)
     if (hdr_crc != calc_crc)
         return AMOEBA_ERR_CRC;
 
-    if (!(*am = malloc(sizeof(**am) + hdr->size)))
+    struct amoeba *out = malloc(sizeof(*out) + hdr->size);
+    if (!out)
         return AMOEBA_ERR_MEM;
 
-    memcpy((*am)->data, (void *)(hdr + 1), hdr->size);
-    (*am)->size = hdr->size;
+    memcpy(out->data, (void *)(hdr + 1), hdr->size);
+    out->size = hdr->size;
+
+    // the CRC only catches accidents, so the items still need checking
+    int rc = validate_items(out);
+    if (rc != AMOEBA_OK) {
+        free(out);
+        return rc;
+    }
+
+    *am = out;
+    return AMOEBA_OK;
+}
+
+// Check that every item lies wholly within the data and that no ID repeats. The
+// other functions rely on this and do not check the values' bounds themselves.
+static int validate_items(struct amoeba *am)
+{
+    uint8_t seen[(MAX_ID + 1) / 8] = {0};
+    size_t off = 0;
+
+    while (off < am->size) {
+        size_t val_sz = 0, val_sz_sz = 0;
+        tag t;
+
+        if (am->size - off < sizeof(t))
+            return AMOEBA_ERR_DATA;
+
+        memcpy(&t, &am->data[off], sizeof(t));
+        int rc = get_tlv_size(am, (tag *)&am->data[off], &val_sz, &val_sz_sz);
+        if (rc != 0)
+            return rc;
+
+        // get_tlv_size checked that the length field fits
+        off += sizeof(t) + val_sz_sz;
+        if (val_sz > am->size - off)
+            return AMOEBA_ERR_DATA;
+        off += val_sz;
+
+        uint16_t id = tag_get_id(t);
+        uint8_t bit = (uint8_t)(1u << (id % 8));
+        if (seen[id / 8] & bit)
+            return AMOEBA_ERR_DATA;
+        seen[id / 8] |= bit;
+    }
+
     return AMOEBA_OK;
 }
 

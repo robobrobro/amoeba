@@ -29,6 +29,8 @@ ERR_SZ = -7
 ERR_TRUNC = -8
 #: An item with that ID already exists (``AMOEBA_ERR_EXISTS``)
 ERR_EXISTS = -9
+#: Unsupported format version (``AMOEBA_ERR_VER``)
+ERR_VER = -10
 
 _ERR_NAMES = {
     ERR_ARG: "ERR_ARG (invalid argument)",
@@ -40,6 +42,7 @@ _ERR_NAMES = {
     ERR_SZ: "ERR_SZ (invalid size)",
     ERR_TRUNC: "ERR_TRUNC (input data truncated)",
     ERR_EXISTS: "ERR_EXISTS (item already exists)",
+    ERR_VER: "ERR_VER (unsupported version)",
 }
 
 
