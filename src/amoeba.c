@@ -62,11 +62,18 @@ static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr
 
 typedef uint16_t tag;
 
-static inline void tag_set(tag *t, uint8_t type, uint16_t id) { *t = (tag)(((type & 0x7) << TAG_ID_BITS) | (id & TAG_ID_MASK)); }
+// Items sit at any byte offset, so access them with memcpy rather than through
+// a pointer that may be misaligned
+static inline void tag_set(void *dst, uint8_t type, uint16_t id)
+{
+    tag t = (tag)(((type & 0x7) << TAG_ID_BITS) | (id & TAG_ID_MASK));
+    memcpy(dst, &t, sizeof(t));
+}
+static inline tag tag_load(const void *src) { tag t; memcpy(&t, src, sizeof(t)); return t; }
 static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> TAG_ID_BITS); }
 static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & TAG_ID_MASK); }
-static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size);
-static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size);
+static int get_tlv(struct amoeba *am, uint16_t id, void **t_out, void **val, size_t *size, size_t *size_size);
+static int get_tlv_size(struct amoeba *am, void *t, size_t *size, size_t *size_size);
 static int validate_items(struct amoeba *am);
 
 int amoeba_alloc(struct amoeba **am)
@@ -92,8 +99,8 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
 {
     int rc;
     uint8_t type;
-    tag *t;
-    size_t alloc_size = sizeof(*t);
+    void *t;
+    size_t alloc_size = sizeof(tag);
     uint8_t *val_ptr;
 
     if (!am)
@@ -156,24 +163,25 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
     tag_set(t, type, id);
     (*am)->size = alloc_size;
 
-    val_ptr = (typeof(val_ptr)) ((uintptr_t) t + sizeof(*t));
+    val_ptr = (typeof(val_ptr)) ((uintptr_t) t + sizeof(tag));
 
     if (type == TYPE_SML) {
         *val_ptr = (uint8_t) size;
         val_ptr += 1;
     }
     else if (type == TYPE_MED) {
-        uint16_t *val_size_ptr = (uint16_t *) val_ptr;
-        *val_size_ptr = (typeof(*val_size_ptr)) size;
-        val_ptr += sizeof(*val_size_ptr);
+        uint16_t val_size = (uint16_t) size;
+        memcpy(val_ptr, &val_size, sizeof(val_size));
+        val_ptr += sizeof(val_size);
     }
     else if (type == TYPE_LRG) {
-        uint32_t *val_size_ptr = (uint32_t *) val_ptr;
-        *val_size_ptr = (typeof(*val_size_ptr)) size;
-        val_ptr += sizeof(*val_size_ptr);
+        uint32_t val_size = (uint32_t) size;
+        memcpy(val_ptr, &val_size, sizeof(val_size));
+        val_ptr += sizeof(val_size);
     }
 
-    memcpy((void *) val_ptr, val, size);
+    if (size)
+        memcpy((void *) val_ptr, val, size);
 
     return 0;
 }
@@ -186,7 +194,7 @@ int amoeba_get(struct amoeba *am, uint16_t id, void **val, size_t *size)
 int amoeba_del(struct amoeba **am, uint16_t id)
 {
     int rc;
-    tag *t;
+    void *t;
     void *data;
     size_t len, len_sz;
 
@@ -197,7 +205,7 @@ int amoeba_del(struct amoeba **am, uint16_t id)
         return rc;
 
     void *am_end = array_end((void *)&(*am)->data[0], (*am)->size);
-    void *tlv_end = array_end(t, sizeof(*t) + len_sz + len);
+    void *tlv_end = array_end(t, sizeof(tag) + len_sz + len);
     if (tlv_end < am_end)
         memmove(t, tlv_end, (size_t)((uintptr_t)am_end - (uintptr_t)tlv_end));
 
@@ -304,7 +312,7 @@ static int validate_items(struct amoeba *am)
             return AMOEBA_ERR_DATA;
 
         memcpy(&t, &am->data[off], sizeof(t));
-        int rc = get_tlv_size(am, (tag *)&am->data[off], &val_sz, &val_sz_sz);
+        int rc = get_tlv_size(am, &am->data[off], &val_sz, &val_sz_sz);
         if (rc != 0)
             return rc;
 
@@ -345,8 +353,8 @@ int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter)
         return AMOEBA_OK;
     }
 
-    tag *t = (typeof(t)) ((uintptr_t) &((*iter)->am)->data[(*iter)->off]);
-    (*iter)->off += sizeof(*t);
+    void *t = (void *) ((uintptr_t) &((*iter)->am)->data[(*iter)->off]);
+    (*iter)->off += sizeof(tag);
     size_t val_sz = 0, val_sz_sz = 0;
     int rc = get_tlv_size((*iter)->am, t, &val_sz, &val_sz_sz);
 
@@ -369,10 +377,10 @@ int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *
     if (!iter)
         return AMOEBA_ERR_ARG;
 
-    tag *t = (typeof(t)) ((uintptr_t) &iter->am->data[iter->off]);
+    void *t = (void *) ((uintptr_t) &iter->am->data[iter->off]);
 
     if (id)
-        *id = tag_get_id(*t);
+        *id = tag_get_id(tag_load(t));
 
     size_t val_sz = 0, val_sz_sz = 0;
     int rc = get_tlv_size(iter->am, t, &val_sz, &val_sz_sz);
@@ -381,7 +389,7 @@ int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *
         return rc;
 
     if (val && val_sz > 0)
-        *val = &iter->am->data[iter->off + sizeof(*t) + val_sz_sz];
+        *val = &iter->am->data[iter->off + sizeof(tag) + val_sz_sz];
 
     if (size)
         *size = val_sz;
@@ -389,10 +397,10 @@ int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *
     return AMOEBA_OK;
 }
 
-static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size_t *size, size_t *size_size)
+static int get_tlv(struct amoeba *am, uint16_t id, void **t_out, void **val, size_t *size, size_t *size_size)
 {
     int rc;
-    tag *t;
+    void *t;
     size_t off, val_sz, val_sz_sz;
     uint16_t tid;
 
@@ -401,9 +409,9 @@ static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size
 
     off = 0;
     while (off < am->size) {
-        t = (typeof(t)) ((uintptr_t) &am->data[off]);
-        off += sizeof(*t);
-        tid = tag_get_id(*t);
+        t = &am->data[off];
+        off += sizeof(tag);
+        tid = tag_get_id(tag_load(t));
         val_sz = 0;
         val_sz_sz = 0;
         rc = get_tlv_size(am, t, &val_sz, &val_sz_sz);
@@ -431,7 +439,7 @@ static int get_tlv(struct amoeba *am, uint16_t id, tag **t_out, void **val, size
     return AMOEBA_ERR_DNE;
 }
 
-static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_size)
+static int get_tlv_size(struct amoeba *am, void *t, size_t *size, size_t *size_size)
 {
     size_t val_sz, val_sz_sz, off;
     uint8_t type;
@@ -439,8 +447,8 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
     if (!am || !t || (!size && !size_size))
         return AMOEBA_ERR_ARG;
 
-    off = (size_t)((uintptr_t)t + sizeof(*t) - (uintptr_t)&am->data[0]);
-    type = tag_get_type(*t);
+    off = (size_t)((uintptr_t)t + sizeof(tag) - (uintptr_t)&am->data[0]);
+    type = tag_get_type(tag_load(t));
 
     switch (type) {
         case TYPE_0BYTE:
@@ -477,7 +485,11 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
                 ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
                 return AMOEBA_ERR_DATA;
             }
-            val_sz = *((uint16_t*) &am->data[off]);
+            {
+                uint16_t v;
+                memcpy(&v, &am->data[off], sizeof(v));
+                val_sz = v;
+            }
             break;
         case TYPE_LRG:
             val_sz_sz = sizeof(uint32_t);
@@ -485,7 +497,11 @@ static int get_tlv_size(struct amoeba *am, tag *t, size_t *size, size_t *size_si
                 ERROR("am->size (%zu/0x%zx) - off (%zu/0x%zx) < val_sz_sz (%zd/0x%zx)\n", am->size, am->size, off, off, val_sz_sz, val_sz_sz);
                 return AMOEBA_ERR_DATA;
             }
-            val_sz = *((uint32_t*) &am->data[off]);
+            {
+                uint32_t v;
+                memcpy(&v, &am->data[off], sizeof(v));
+                val_sz = v;
+            }
             break;
         default:
             ERROR("invalid type @ %zd/0x%zx: 0x%02x\n", off, off, type);
