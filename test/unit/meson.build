@@ -5,7 +5,8 @@ test_amoeba = executable('test_amoeba',
   'test_amoeba.c',
   dependencies: amoeba_dep,
   override_options: ['b_coverage=false'],
-  link_args: get_option('b_coverage') ? ['--coverage'] : [],
+  # --wrap lets the tests make realloc fail
+  link_args: ['-Wl,--wrap=realloc'] + (get_option('b_coverage') ? ['--coverage'] : []),
 )
 
 test('amoeba', test_amoeba)

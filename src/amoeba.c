@@ -146,8 +146,11 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
 
     alloc_size += (*am)->size;
 
-    if (!(*am = realloc(*am, sizeof(**am) + alloc_size)))
+    // keep the original on failure, so the caller does not lose its data
+    struct amoeba *grown = realloc(*am, sizeof(**am) + alloc_size);
+    if (!grown)
         return AMOEBA_ERR_MEM;
+    *am = grown;
 
     t = (typeof(t)) ((uintptr_t) &(*am)->data + (*am)->size);
     tag_set(t, type, id);
@@ -199,8 +202,12 @@ int amoeba_del(struct amoeba **am, uint16_t id)
         memmove(t, tlv_end, (size_t)((uintptr_t)am_end - (uintptr_t)tlv_end));
 
     (*am)->size -= sizeof(tag) + len_sz + len;
-    if (!(*am = realloc(*am, sizeof(**am) + (*am)->size)))
-        return AMOEBA_ERR_MEM;
+
+    // Shrinking is only an optimization. If it fails the item is still gone
+    // and the original allocation stays valid, so this is not an error.
+    struct amoeba *shrunk = realloc(*am, sizeof(**am) + (*am)->size);
+    if (shrunk)
+        *am = shrunk;
 
     return 0;
 }
