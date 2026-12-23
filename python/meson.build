@@ -9,4 +9,5 @@ test('python binding',
     'PYTHONPATH': meson.current_source_dir(),
   },
   depends: amoeba_shared_lib,
+  suite: 'python',
 )

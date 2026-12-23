@@ -1,2 +1,4 @@
 option('docs', type: 'feature', value: 'auto',
   description: 'Sphinx API documentation (requires sphinx-build, doxygen, breathe, sphinx_rtd_theme)')
+option('fuzzer', type: 'feature', value: 'disabled',
+  description: 'libFuzzer harness for amoeba_decode (requires clang with -fsanitize=fuzzer)')

@@ -50,6 +50,39 @@ jobs:
         if: matrix.target == 'linux'
         run: meson test -C build --print-errorlogs
 
+  sanitize:
+    name: sanitizers and fuzzing
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install tools
+        run: pip install meson ninja
+      - name: Build with AddressSanitizer and UBSan
+        run: |
+          # b_lundef is off because sanitized shared libraries have undefined symbols
+          meson setup build --buildtype=debug -Db_sanitize=address,undefined -Db_lundef=false -Dfuzzer=enabled
+          meson compile -C build
+      - name: Unit tests and fuzz corpus
+        # the Python binding is skipped: python itself is not built with the sanitizers
+        run: meson test -C build --suite unit --suite fuzz --print-errorlogs
+      - name: Fuzz decode for a minute
+        run: |
+          mkdir -p fuzz-new fuzz-crashes
+          build/test/fuzz/fuzz_decode -max_total_time=60 -max_len=4096 \
+            -artifact_prefix=fuzz-crashes/ fuzz-new test/fuzz/corpus
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: fuzz-crashes
+          if-no-files-found: ignore
+
   coverage:
     name: coverage
     runs-on: ubuntu-latest
@@ -113,7 +146,7 @@ jobs:
   pages:
     name: publish to Pages
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: [build, coverage, docs]
+    needs: [build, sanitize, coverage, docs]
     runs-on: ubuntu-latest
     permissions:
       pages: write
