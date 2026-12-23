@@ -587,6 +587,33 @@ DEFINE_TEST(test_amoeba_add_realloc_failure_keeps_amoeba)
     amoeba_free(am);
 }
 
+#if SIZE_MAX > UINT32_MAX
+DEFINE_TEST(test_amoeba_add_value_size_limit)
+    struct amoeba *am = NULL, *before;
+    uint8_t byte = 0;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    before = am;
+
+    // a length of 2^32 does not fit in the 4 bytes that record it
+    ASSERT_EQ(amoeba_add(&am, 1, &byte, (size_t)UINT32_MAX + 1), AMOEBA_ERR_ARG);
+    ASSERT(am == before);
+
+    // with its 6 bytes of tag and length, 2^32 - 1 does not fit in the 32-bit
+    // size of the encoded form either
+    ASSERT_EQ(amoeba_add(&am, 1, &byte, UINT32_MAX), AMOEBA_ERR_SZ);
+    ASSERT(am == before);
+
+    // but 2^32 - 7 does, so it is only the allocation that fails (without
+    // reading the value, which is just one byte here)
+    realloc_fails = 1;
+    int rc = amoeba_add(&am, 1, &byte, (size_t)UINT32_MAX - 6);
+    realloc_fails = 0;
+    ASSERT_EQ(rc, AMOEBA_ERR_MEM);
+    ASSERT(am == before);
+    amoeba_free(am);
+}
+#endif
+
 DEFINE_TEST(test_amoeba_del_realloc_failure_still_deletes)
     struct amoeba *am = NULL;
     uint32_t val = 0x11223344;
