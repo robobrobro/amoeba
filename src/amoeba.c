@@ -99,7 +99,10 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
     if (rc != AMOEBA_ERR_DNE)
         return rc;
 
-    if ((size == 0 && val) || (size > 0 && !val) || size > MAX_SIZE_LRG)
+    // the largest length a large value can record is MAX_SIZE_LRG - 1, and the
+    // item size computed below must not wrap
+    if ((size == 0 && val) || (size > 0 && !val) || size >= MAX_SIZE_LRG ||
+        size > SIZE_MAX - sizeof(tag) - sizeof(uint32_t))
         return AMOEBA_ERR_ARG;
 
     if (size == 0) {
@@ -137,6 +140,10 @@ int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size)
         type = TYPE_LRG;
         alloc_size += 4 + size;
     }
+
+    // the header records the size of the items in 32 bits
+    if (alloc_size > UINT32_MAX - (*am)->size)
+        return AMOEBA_ERR_SZ;
 
     alloc_size += (*am)->size;
 

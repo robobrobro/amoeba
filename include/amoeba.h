@@ -38,8 +38,10 @@ void amoeba_free(struct amoeba *am);
  * @param[in] val Pointer to item value/data
  * @param[in] size Size, in bytes, of @p val
  * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_EXISTS if an item with @p id
- * is already present (the existing item is left unchanged); @p AMOEBA_ERR_*
- * otherwise
+ * is already present (the existing item is left unchanged); @p AMOEBA_ERR_ARG
+ * if @p size is 4 GiB or more; @p AMOEBA_ERR_SZ if the items would no longer fit
+ * in the 32-bit size of the encoded form; @p AMOEBA_ERR_* otherwise. On error
+ * @p am is unchanged
  */
 int amoeba_add(struct amoeba **am, uint16_t id, void *val, size_t size);
 /**
