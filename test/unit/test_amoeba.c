@@ -1,8 +1,10 @@
 #include "amoeba.h"
 #include "crc32.h"
+#include "header.h"
 
 #include "test.h"
 #include <errno.h>
+#include <stddef.h>
 #include <string.h>
 
 // Linked in place of realloc (see test/unit/meson.build); fails when asked to
@@ -420,7 +422,7 @@ DEFINE_TEST(test_amoeba_decode_short_buf)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_sig)
-    uint8_t buf[12];
+    uint8_t buf[sizeof(struct amoeba_header)];
     struct amoeba *am = NULL;
     memset(buf, 42, sizeof(buf));
     ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_SIG);
@@ -428,7 +430,7 @@ DEFINE_TEST(test_amoeba_decode_invalid_sig)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_size)
-    uint8_t buf[12] = {
+    uint8_t buf[sizeof(struct amoeba_header)] = {
         'A', 'M',       // signature
         0, 0,           // minor, patch versions
         0, 0, 0, 0,     // crc (invalid, but not checked yet)
@@ -440,7 +442,7 @@ DEFINE_TEST(test_amoeba_decode_invalid_size)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_crc)
-    uint8_t buf[12] = {
+    uint8_t buf[sizeof(struct amoeba_header)] = {
         'A', 'M',   // signature
         0, 0,       // minor, patch versions
         0, 0, 0, 0, // invalid crc
@@ -452,7 +454,7 @@ DEFINE_TEST(test_amoeba_decode_invalid_crc)
 }
 
 DEFINE_TEST(test_amoeba_decode_empty)
-    uint8_t buf[12] = {
+    uint8_t buf[sizeof(struct amoeba_header)] = {
         'A', 'M',               // signature
         0, 0,                   // minor, patch versions
         0x18, 0x69, 0xcf, 0xcd, // crc
@@ -464,15 +466,24 @@ DEFINE_TEST(test_amoeba_decode_empty)
     amoeba_free(am);
 }
 
-/* Decode items wrapped in a header with a correct CRC (little-endian host) */
-static int decode_body(const uint8_t *body, uint8_t size, uint8_t minor, uint8_t patch, struct amoeba **am)
+// Build an encoding of raw item bytes with a correct CRC; returns its length
+static size_t build_encoding(uint8_t *buf, const uint8_t *body, size_t size, uint8_t minor, uint8_t patch)
 {
-    uint8_t buf[64] = { 'A', 'M', minor, patch, 0, 0, 0, 0, size };
+    struct amoeba_header hdr = { .version = { minor, patch }, .size = (uint32_t)size };
+    memcpy(hdr.signature.bytes, "AM", sizeof(hdr.signature.bytes));
+    memcpy(buf, &hdr, sizeof(hdr));
     if (size)
-        memcpy(buf + 12, body, size);
-    uint32_t crc = crc32(0, buf, 12 + (size_t)size);
-    memcpy(buf + 4, &crc, sizeof(crc));
-    return amoeba_decode(buf, 12 + (size_t)size, am);
+        memcpy(buf + sizeof(hdr), body, size);
+    hdr.crc = crc32(0, buf, sizeof(hdr) + size);
+    memcpy(buf + offsetof(struct amoeba_header, crc), &hdr.crc, sizeof(hdr.crc));
+    return sizeof(hdr) + size;
+}
+
+static int decode_body(const uint8_t *body, size_t size, uint8_t minor, uint8_t patch, struct amoeba **am)
+{
+    uint8_t buf[sizeof(struct amoeba_header) + 64];
+    size_t len = build_encoding(buf, body, size, minor, patch);
+    return amoeba_decode(buf, len, am);
 }
 
 DEFINE_TEST(test_amoeba_decode_truncated_tag)
@@ -610,6 +621,32 @@ DEFINE_TEST(test_amoeba_items_at_odd_offsets)
     ASSERT_EQ(amoeba_get(dec, 4, &data, &sz), AMOEBA_OK);
     free(buf);
     amoeba_free(dec);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_decode_does_not_modify_input)
+    const uint8_t body[] = { 0x01, 0x20, 0x42 };    // id 1, 1-byte value
+    uint8_t buf[sizeof(struct amoeba_header) + sizeof(body)];
+    uint8_t copy[sizeof(buf)];
+    struct amoeba *am = NULL, *again = NULL;
+    size_t len = build_encoding(buf, body, sizeof(body), 0, 0);
+    memcpy(copy, buf, len);
+
+    ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_OK);
+    ASSERT_EQ_MEM(buf, copy, len);
+    // the same buffer decodes again
+    ASSERT_EQ(amoeba_decode(buf, len, &again), AMOEBA_OK);
+    amoeba_free(again);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_decode_unaligned_buf)
+    const uint8_t body[] = { 0x01, 0x20, 0x42 };
+    uint8_t raw[1 + sizeof(struct amoeba_header) + sizeof(body)];
+    struct amoeba *am = NULL;
+    // an odd address
+    size_t len = build_encoding(raw + 1, body, sizeof(body), 0, 0);
+    ASSERT_EQ(amoeba_decode(raw + 1, len, &am), AMOEBA_OK);
     amoeba_free(am);
 }
 

@@ -144,10 +144,9 @@ class Amoeba:
     @classmethod
     def decode(cls, data):
         """Create an Amoeba from the serialized ``bytes`` produced by :meth:`encode`."""
-        # libamoeba verifies the CRC in place, so it needs a writable copy
-        buf = ctypes.create_string_buffer(bytes(data), len(data))
+        data = bytes(data)
         ptr = ctypes.c_void_p(None)
-        _check(_lib.amoeba_decode(buf, len(data), ctypes.byref(ptr)))
+        _check(_lib.amoeba_decode(data, len(data), ctypes.byref(ptr)))
         obj = cls.__new__(cls)
         obj._ptr = ptr
         return obj

@@ -4,10 +4,10 @@
 
 #define POLYNOMIAL 0xedb88320
 
-uint32_t crc32(uint32_t crc, void *buf, size_t len)
+uint32_t crc32(uint32_t crc, const void *buf, size_t len)
 {
     int k;
-    uint8_t *bytes = buf;
+    const uint8_t *bytes = buf;
 
     assert(buf != NULL);
 

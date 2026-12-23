@@ -74,7 +74,8 @@ int amoeba_del(struct amoeba **am, uint16_t id);
 int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter);
 /**
  * @brief Decode an amoeba from a buffer
- * @param[in] buf Buffer containing encoded amoeba
+ * @param[in] buf Buffer containing encoded amoeba; it is not modified and has
+ * no alignment requirement
  * @param[in] len Size, in bytes, of @p buf
  * @param[out] am Decoded amoeba
  * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_VER if the format version is
@@ -82,7 +83,7 @@ int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter);
  * an ID appears twice; @p AMOEBA_ERR_* otherwise. @p am is only written on
  * success.
  */
-int amoeba_decode(void *buf, size_t len, struct amoeba **am);
+int amoeba_decode(const void *buf, size_t len, struct amoeba **am);
 /**
  * @brief Encode an amoeba to a buffer
  * @param[in] am Amoeba to encode
