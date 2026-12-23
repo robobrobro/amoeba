@@ -1,5 +1,6 @@
 #include "amoeba.h"
 #include "crc32.h"
+#include "header.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -42,20 +43,6 @@ struct amoeba_iter
 {
     struct amoeba *am;
     size_t off;
-};
-
-struct amoeba_header
-{
-    union {
-        uint16_t u16;
-        uint8_t bytes[2];
-    } signature;
-    struct {
-        uint8_t minor;
-        uint8_t patch;
-    } version;
-    uint32_t crc;
-    uint32_t size;
 };
 
 static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr_t)arr + len); }
@@ -274,7 +261,8 @@ int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
     if (hdr.version.minor != MINOR_VERSION)
         return AMOEBA_ERR_VER;
 
-    // The CRC covers the whole buffer with its own field read as zero
+    // The CRC covers the whole buffer with its own field read as zero. Objects
+    // with static storage duration are zero-initialized, so no initializer.
     static const uint8_t zero_crc[sizeof(hdr.crc)];
     const uint8_t *bytes = buf;
     uint32_t calc_crc = crc32(0, bytes, offsetof(struct amoeba_header, crc));
