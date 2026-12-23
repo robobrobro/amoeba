@@ -241,7 +241,8 @@ int amoeba_encode(struct amoeba *am, void **buf, size_t *len)
 
 int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
 {
-    if (!buf || !am)
+    // like amoeba_alloc, refuse to overwrite (and so leak) an existing amoeba
+    if (!buf || !am || *am)
         return AMOEBA_ERR_ARG;
 
     if (len < sizeof(struct amoeba_header))

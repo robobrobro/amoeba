@@ -486,6 +486,18 @@ static int decode_body(const uint8_t *body, size_t size, uint8_t minor, uint8_t 
     return amoeba_decode(buf, len, am);
 }
 
+DEFINE_TEST(test_amoeba_decode_existing_am)
+    uint8_t buf[sizeof(struct amoeba_header)];
+    struct amoeba *am = NULL, *existing;
+    size_t len = build_encoding(buf, NULL, 0, 0, 0);
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    existing = am;
+    // refused, rather than overwriting (and leaking) the existing amoeba
+    ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_ERR_ARG);
+    ASSERT(am == existing);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_decode_truncated_tag)
     const uint8_t body[] = { 0x01 };
     struct amoeba *am = NULL;
@@ -706,6 +718,7 @@ DEFINE_TEST(test_amoeba_encode_decode)
     // encode
     ASSERT_EQ(amoeba_encode(am, &buf, &len), AMOEBA_OK);
     amoeba_free(am);
+    am = NULL;
 
     // decode
     ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_OK);
