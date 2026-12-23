@@ -252,7 +252,7 @@ int amoeba_encode(struct amoeba *am, void **buf, size_t *len)
     return AMOEBA_OK;
 }
 
-int amoeba_decode(void *buf, size_t len, struct amoeba **am)
+int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
 {
     if (!buf || !am)
         return AMOEBA_ERR_ARG;
@@ -260,31 +260,37 @@ int amoeba_decode(void *buf, size_t len, struct amoeba **am)
     if (len < sizeof(struct amoeba_header))
         return AMOEBA_ERR_TRUNC;
 
-    struct amoeba_header *hdr = buf;
+    // copy the header, as buf may be unaligned and must not be written to
+    struct amoeba_header hdr;
+    memcpy(&hdr, buf, sizeof(hdr));
 
-    if (memcmp(hdr->signature.bytes, SIGNATURE, sizeof(hdr->signature.bytes)) != 0)
+    if (memcmp(hdr.signature.bytes, SIGNATURE, sizeof(hdr.signature.bytes)) != 0)
         return AMOEBA_ERR_SIG;
 
-    if (len != sizeof(*hdr) + hdr->size)
+    if (len != sizeof(hdr) + hdr.size)
         return AMOEBA_ERR_SZ;
 
     // Before 1.0 the minor version marks incompatible layouts; patches do not
-    if (hdr->version.minor != MINOR_VERSION)
+    if (hdr.version.minor != MINOR_VERSION)
         return AMOEBA_ERR_VER;
 
-    uint32_t hdr_crc = hdr->crc;
-    hdr->crc = 0;
-    uint32_t calc_crc = crc32(0, buf, len);
+    // The CRC covers the whole buffer with its own field read as zero
+    static const uint8_t zero_crc[sizeof(hdr.crc)];
+    const uint8_t *bytes = buf;
+    uint32_t calc_crc = crc32(0, bytes, offsetof(struct amoeba_header, crc));
+    calc_crc = crc32(calc_crc, zero_crc, sizeof(zero_crc));
+    calc_crc = crc32(calc_crc, bytes + offsetof(struct amoeba_header, size),
+                     len - offsetof(struct amoeba_header, size));
 
-    if (hdr_crc != calc_crc)
+    if (hdr.crc != calc_crc)
         return AMOEBA_ERR_CRC;
 
-    struct amoeba *out = malloc(sizeof(*out) + hdr->size);
+    struct amoeba *out = malloc(sizeof(*out) + hdr.size);
     if (!out)
         return AMOEBA_ERR_MEM;
 
-    memcpy(out->data, (void *)(hdr + 1), hdr->size);
-    out->size = hdr->size;
+    memcpy(out->data, bytes + sizeof(hdr), hdr.size);
+    out->size = hdr.size;
 
     // the CRC only catches accidents, so the items still need checking
     int rc = validate_items(out);

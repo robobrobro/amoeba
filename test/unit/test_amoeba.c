@@ -613,6 +613,41 @@ DEFINE_TEST(test_amoeba_items_at_odd_offsets)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_decode_does_not_modify_input)
+    uint8_t body[] = { 0x01, 0x20, 0x42 };    // id 1, 1-byte value
+    uint8_t buf[12 + sizeof(body)] = { 'A', 'M' };
+    uint8_t copy[sizeof(buf)];
+    struct amoeba *am = NULL, *again = NULL;
+    uint32_t size = sizeof(body), crc;
+    memcpy(buf + 8, &size, sizeof(size));
+    memcpy(buf + 12, body, sizeof(body));
+    crc = crc32(0, buf, sizeof(buf));
+    memcpy(buf + 4, &crc, sizeof(crc));
+    memcpy(copy, buf, sizeof(buf));
+
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_OK);
+    ASSERT_EQ_MEM(buf, copy, sizeof(buf));
+    // the same buffer decodes again
+    ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &again), AMOEBA_OK);
+    amoeba_free(again);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_decode_unaligned_buf)
+    uint8_t body[] = { 0x01, 0x20, 0x42 };
+    uint8_t raw[1 + 12 + sizeof(body)] = {0};
+    uint8_t *buf = raw + 1;     // odd address
+    struct amoeba *am = NULL;
+    uint32_t size = sizeof(body), crc;
+    memcpy(buf, "AM", 2);
+    memcpy(buf + 8, &size, sizeof(size));
+    memcpy(buf + 12, body, sizeof(body));
+    crc = crc32(0, buf, 12 + sizeof(body));
+    memcpy(buf + 4, &crc, sizeof(crc));
+    ASSERT_EQ(amoeba_decode(buf, 12 + sizeof(body), &am), AMOEBA_OK);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_encode_null_am)
     void *buf = NULL;
     size_t len = 0;
