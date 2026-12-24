@@ -7,7 +7,7 @@
  *  - bit 0 set: the rest is the whole encoding, so header handling is covered.
  *
  * Whatever decodes is then read back (get, iterate), re-encoded, which must
- * reproduce the input, and modified (add, delete). Memory errors and
+ * reproduce the input's items, and modified (add, delete). Memory errors and
  * undefined behavior are caught by building with AddressSanitizer and UBSan.
  */
 #include "amoeba.h"
@@ -61,11 +61,24 @@ static void exercise(const uint8_t *buf, size_t len)
     CHECK((rc == AMOEBA_OK) == (count != 0));
     amoeba_iter_free(it);
 
-    // what decoded encodes to the same bytes
-    void *out = NULL;
+    // what decoded encodes to the same items. The header can differ: decode
+    // accepts any patch version, and encode writes the current one.
+    uint8_t *out = NULL;
     size_t out_len = 0;
-    CHECK(amoeba_encode(am, &out, &out_len) == AMOEBA_OK);
-    CHECK(out_len == len && memcmp(out, buf, len) == 0);
+    CHECK(amoeba_encode(am, (void **)&out, &out_len) == AMOEBA_OK);
+    CHECK(out_len == len);
+    CHECK(memcmp(out + offsetof(struct amoeba_header, size), buf + offsetof(struct amoeba_header, size),
+                  len - offsetof(struct amoeba_header, size)) == 0);
+
+    // and that decodes again to the same encoding
+    struct amoeba *again = NULL;
+    CHECK(amoeba_decode(out, out_len, &again) == AMOEBA_OK);
+    void *out2 = NULL;
+    size_t out2_len = 0;
+    CHECK(amoeba_encode(again, &out2, &out2_len) == AMOEBA_OK);
+    CHECK(out2_len == out_len && memcmp(out2, out, out_len) == 0);
+    free(out2);
+    amoeba_free(again);
     free(out);
 
     // it can be changed afterwards
