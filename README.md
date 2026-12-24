@@ -81,6 +81,21 @@ Then build with `meson compile -C <dir>` and clean with `ninja -C <dir> clean`.
 
 Unit tests are built for native (Linux) targets only. Run them with `meson test -C <dir>`.
 
+### Sanitizers and Fuzzing
+
+Build with AddressSanitizer and UBSan, and with the libFuzzer harness for `amoeba_decode`
+(`test/fuzz`), using Clang:
+
+```sh
+CC=clang meson setup build/fuzz -Db_sanitize=address,undefined -Db_lundef=false -Dfuzzer=enabled
+meson compile -C build/fuzz
+meson test -C build/fuzz --suite unit --suite fuzz   # the Python tests need a sanitized Python
+mkdir -p fuzz-new && build/fuzz/test/fuzz/fuzz_decode -max_len=4096 fuzz-new test/fuzz/corpus
+```
+
+`meson test` replays the seed corpus in `test/fuzz/corpus` once. The fuzzer keeps the inputs it
+finds in the first directory, so add any that exposed a bug to the corpus.
+
 ### Code Coverage
 
 Configure a build with `-Db_coverage=true`, run the tests, then generate a report with
@@ -158,6 +173,7 @@ under "Python binding".
 ## Continuous Integration
 
 GitHub Actions (`.github/workflows/ci.yml`) builds all four variants (Linux and Windows, debug and
-release), runs the unit tests, and generates coverage and API docs. Pushes to `master` publish
+release), runs the unit tests, runs them again under AddressSanitizer and UBSan with a one minute
+fuzzing run, and generates coverage and API docs. Pushes to `master` publish
 the [API docs](https://robobrobro.github.io/amoeba/) and the
 [coverage report](https://robobrobro.github.io/amoeba/coverage/) to GitHub Pages.

@@ -9,4 +9,4 @@ test_amoeba = executable('test_amoeba',
   link_args: ['-Wl,--wrap=realloc'] + (get_option('b_coverage') ? ['--coverage'] : []),
 )
 
-test('amoeba', test_amoeba)
+test('amoeba', test_amoeba, suite: 'unit')
