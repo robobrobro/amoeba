@@ -107,6 +107,8 @@ _lib.amoeba_add.argtypes = [_pp_void, ctypes.c_uint16, _p_void, ctypes.c_size_t]
 _lib.amoeba_get.argtypes = [_p_void, ctypes.c_uint16, _pp_void, _p_size]
 _lib.amoeba_del.argtypes = [_pp_void, ctypes.c_uint16]
 _lib.amoeba_iterate.argtypes = [_p_void, _pp_void]
+_lib.amoeba_iter_free.argtypes = [_p_void]
+_lib.amoeba_iter_free.restype = None
 _lib.amoeba_iter_get.argtypes = [
     _p_void, ctypes.POINTER(ctypes.c_uint16), _pp_void, _p_size
 ]
@@ -198,24 +200,28 @@ class Amoeba:
     def items(self):
         """Return a list of ``(id, value)`` pairs in insertion order.
 
-        The list is built in one pass because libamoeba has no way to release
-        an iterator that is abandoned part way through.
+        The list is built in one pass, so it is not affected by later changes.
         """
         self._require_open()
         result = []
         it = ctypes.c_void_p(None)
-        rc = _lib.amoeba_iterate(self._ptr, ctypes.byref(it))
-        while rc == _OK:
-            item_id = ctypes.c_uint16(0)
-            data = ctypes.c_void_p(None)
-            size = ctypes.c_size_t(0)
-            _check(_lib.amoeba_iter_get(
-                it, ctypes.byref(item_id), ctypes.byref(data), ctypes.byref(size)))
-            value = ctypes.string_at(data.value, size.value) if size.value else b""
-            result.append((item_id.value, value))
+        try:
             rc = _lib.amoeba_iterate(self._ptr, ctypes.byref(it))
-        if rc != _STOP:
-            _check(rc)
+            while rc == _OK:
+                item_id = ctypes.c_uint16(0)
+                data = ctypes.c_void_p(None)
+                size = ctypes.c_size_t(0)
+                _check(_lib.amoeba_iter_get(
+                    it, ctypes.byref(item_id), ctypes.byref(data), ctypes.byref(size)))
+                value = ctypes.string_at(data.value, size.value) if size.value else b""
+                result.append((item_id.value, value))
+                rc = _lib.amoeba_iterate(self._ptr, ctypes.byref(it))
+            if rc != _STOP:
+                _check(rc)
+        finally:
+            # libamoeba frees the iterator itself when iteration completes
+            if it.value is not None:
+                _lib.amoeba_iter_free(it)
         return result
 
     def close(self):

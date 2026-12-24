@@ -54,6 +54,12 @@ static void exercise(const uint8_t *buf, size_t len)
         rc = amoeba_iterate(am, &it);
     }
     CHECK(rc == AMOEBA_STOP);
+    CHECK(it == NULL);
+
+    // an iterator can be abandoned part way
+    rc = amoeba_iterate(am, &it);
+    CHECK((rc == AMOEBA_OK) == (count != 0));
+    amoeba_iter_free(it);
 
     // what decoded encodes to the same bytes
     void *out = NULL;

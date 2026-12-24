@@ -689,6 +689,34 @@ DEFINE_TEST(test_amoeba_decode_unaligned_buf)
     amoeba_free(am);
 }
 
+DEFINE_TEST(test_amoeba_iter_free_abandoned)
+    struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+    uint8_t val = 1;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 1, &val, sizeof(val)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 2, &val, sizeof(val)), AMOEBA_OK);
+
+    // stop after the first item; sanitizers report the iterator if it leaks
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_OK);
+    ASSERT(iter != NULL);
+    amoeba_iter_free(iter);
+    amoeba_iter_free(NULL);
+    amoeba_free(am);
+}
+
+DEFINE_TEST(test_amoeba_iterate_to_end_frees_iterator)
+    struct amoeba *am = NULL;
+    struct amoeba_iter *iter = NULL;
+    uint8_t val = 1;
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 1, &val, sizeof(val)), AMOEBA_OK);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_OK);
+    ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_STOP);
+    ASSERT(iter == NULL);
+    amoeba_free(am);
+}
+
 DEFINE_TEST(test_amoeba_encode_null_am)
     void *buf = NULL;
     size_t len = 0;
