@@ -25,6 +25,19 @@
 | `6`        | `1`-`65536` (`2` byte length) |
 | `7`        | `1`-`2^32` (`4` byte length) |
 
+### Byte order
+
+The header has a flags byte (the byte after the minor version), and its lowest bit says which byte
+order the encoding's multi-byte fields are in: `0` little-endian, `1` big-endian. Those fields are
+the header's CRC and size, each `2`-byte tag, and the `2`- and `4`-byte lengths. The library writes
+the host's byte order and reads either, converting other-order data to the host's while decoding,
+so an encoding is the same on every machine of the same byte order and any machine can read any
+encoding. The other `7` flag bits are reserved, and a decoder rejects an encoding that sets one
+(`AMOEBA_ERR_VER`).
+
+The values of items are opaque bytes and are never converted, so a caller that stores integers must
+choose a byte order for them itself.
+
 Serialized format should have header composed of
 
 * `2`-byte magic + flag value - `15` bits for magic, `1` for compressed (with `zstd`) flag

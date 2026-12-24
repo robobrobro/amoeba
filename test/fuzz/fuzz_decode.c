@@ -3,18 +3,20 @@
  *
  * The first input byte selects how the rest is used:
  *  - bit 0 clear: the rest is the item bytes. They get a valid header and CRC,
- *    so the fuzzer reaches the item checks instead of stopping at the CRC.
+ *    so the fuzzer reaches the item checks instead of stopping at the CRC. Bit 1
+ *    picks the byte order the header declares for them, so both are covered.
  *  - bit 0 set: the rest is the whole encoding, so header handling is covered.
  *
- * Whatever decodes is then read back (get, iterate), re-encoded, which must
- * reproduce the input's items, and modified (add, delete). Memory errors and
- * undefined behavior are caught by building with AddressSanitizer and UBSan.
+ * Whatever decodes is then read back (get, iterate), re-encoded, and modified
+ * (add, delete). The re-encoding is in the host's byte order, so it must equal
+ * the input if that was too, and otherwise decode to the same encoding again.
+ * Memory errors and undefined behavior are caught by building with
+ * AddressSanitizer and UBSan.
  */
 #include "amoeba.h"
 #include "crc32.h"
 #include "header.h"
 
-#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,14 +63,16 @@ static void exercise(const uint8_t *buf, size_t len)
     CHECK((rc == AMOEBA_OK) == (count != 0));
     amoeba_iter_free(it);
 
-    // what decoded encodes to the same items. The header can differ: decode
-    // accepts any patch version, and encode writes the current one.
+    // what decoded encodes in the host's byte order. Only an input already in
+    // that order has to come back byte for byte, as the version and the known
+    // flags are all the header holds besides its CRC and size.
     uint8_t *out = NULL;
     size_t out_len = 0;
     CHECK(amoeba_encode(am, (void **)&out, &out_len) == AMOEBA_OK);
     CHECK(out_len == len);
-    CHECK(memcmp(out + offsetof(struct amoeba_header, size), buf + offsetof(struct amoeba_header, size),
-                  len - offsetof(struct amoeba_header, size)) == 0);
+    CHECK(out[HEADER_FLAGS_OFFSET] == (host_is_big_endian() ? HEADER_FLAG_BIG_ENDIAN : 0));
+    if (buf[HEADER_FLAGS_OFFSET] == out[HEADER_FLAGS_OFFSET])
+        CHECK(memcmp(out, buf, len) == 0);
 
     // and that decodes again to the same encoding
     struct amoeba *again = NULL;
@@ -95,7 +99,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (size == 0)
         return 0;
 
-    int raw = data[0] & 1;
+    int flags = data[0];
+    int raw = flags & 1;
     data++;
     size--;
 
@@ -109,17 +114,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
 
-    size_t len = sizeof(struct amoeba_header) + size;
+    size_t len = HEADER_SIZE + size;
     uint8_t *buf = malloc(len);
     CHECK(buf);
 
-    struct amoeba_header hdr = { .size = (uint32_t)size };
-    memcpy(hdr.signature.bytes, "AM", sizeof(hdr.signature.bytes));
-    memcpy(buf, &hdr, sizeof(hdr));
+    int big = (flags & 2) != 0;
+    struct amoeba_header hdr = {
+        .signature = { 'A', 'M' },
+        .flags = big ? HEADER_FLAG_BIG_ENDIAN : 0,
+        .size = (uint32_t)size,
+    };
+    header_pack(buf, &hdr);
     if (size)
-        memcpy(buf + sizeof(hdr), data, size);
-    hdr.crc = crc32(0, buf, len);
-    memcpy(buf + offsetof(struct amoeba_header, crc), &hdr.crc, sizeof(hdr.crc));
+        memcpy(buf + HEADER_SIZE, data, size);
+    store32(buf + HEADER_CRC_OFFSET, crc32(0, buf, len), big);
 
     exercise(buf, len);
     free(buf);

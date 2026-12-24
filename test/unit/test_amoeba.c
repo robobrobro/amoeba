@@ -4,7 +4,6 @@
 
 #include "test.h"
 #include <errno.h>
-#include <stddef.h>
 #include <string.h>
 
 // Linked in place of realloc (see test/unit/meson.build); fails when asked to
@@ -422,7 +421,7 @@ DEFINE_TEST(test_amoeba_decode_short_buf)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_sig)
-    uint8_t buf[sizeof(struct amoeba_header)];
+    uint8_t buf[HEADER_SIZE];
     struct amoeba *am = NULL;
     memset(buf, 42, sizeof(buf));
     ASSERT_EQ(amoeba_decode(buf, sizeof(buf), &am), AMOEBA_ERR_SIG);
@@ -430,9 +429,9 @@ DEFINE_TEST(test_amoeba_decode_invalid_sig)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_size)
-    uint8_t buf[sizeof(struct amoeba_header)] = {
+    uint8_t buf[HEADER_SIZE] = {
         'A', 'M',       // signature
-        0, 0,           // minor, patch versions
+        0, 0,           // minor version, flags
         0, 0, 0, 0,     // crc (invalid, but not checked yet)
         42, 0, 0, 0,    // inavlid size
     };
@@ -442,9 +441,9 @@ DEFINE_TEST(test_amoeba_decode_invalid_size)
 }
 
 DEFINE_TEST(test_amoeba_decode_invalid_crc)
-    uint8_t buf[sizeof(struct amoeba_header)] = {
+    uint8_t buf[HEADER_SIZE] = {
         'A', 'M',   // signature
-        0, 0,       // minor, patch versions
+        0, 0,       // minor version, flags
         0, 0, 0, 0, // invalid crc
         0, 0, 0, 0, // size
     };
@@ -454,9 +453,9 @@ DEFINE_TEST(test_amoeba_decode_invalid_crc)
 }
 
 DEFINE_TEST(test_amoeba_decode_empty)
-    uint8_t buf[sizeof(struct amoeba_header)] = {
+    uint8_t buf[HEADER_SIZE] = {
         'A', 'M',               // signature
-        0, 0,                   // minor, patch versions
+        0, 0,                   // minor version, flags
         0x18, 0x69, 0xcf, 0xcd, // crc
         0, 0, 0, 0,             // size
     };
@@ -467,27 +466,25 @@ DEFINE_TEST(test_amoeba_decode_empty)
 }
 
 // Build an encoding of raw item bytes with a correct CRC; returns its length
-static size_t build_encoding(uint8_t *buf, const uint8_t *body, size_t size, uint8_t minor, uint8_t patch)
+static size_t build_encoding(uint8_t *buf, const uint8_t *body, size_t size, uint8_t minor, uint8_t flags)
 {
-    struct amoeba_header hdr = { .version = { minor, patch }, .size = (uint32_t)size };
-    memcpy(hdr.signature.bytes, "AM", sizeof(hdr.signature.bytes));
-    memcpy(buf, &hdr, sizeof(hdr));
+    struct amoeba_header hdr = { .signature = { 'A', 'M' }, .minor = minor, .flags = flags, .size = (uint32_t)size };
+    header_pack(buf, &hdr);
     if (size)
-        memcpy(buf + sizeof(hdr), body, size);
-    hdr.crc = crc32(0, buf, sizeof(hdr) + size);
-    memcpy(buf + offsetof(struct amoeba_header, crc), &hdr.crc, sizeof(hdr.crc));
-    return sizeof(hdr) + size;
+        memcpy(buf + HEADER_SIZE, body, size);
+    store32(buf + HEADER_CRC_OFFSET, crc32(0, buf, HEADER_SIZE + size), flags & HEADER_FLAG_BIG_ENDIAN);
+    return HEADER_SIZE + size;
 }
 
-static int decode_body(const uint8_t *body, size_t size, uint8_t minor, uint8_t patch, struct amoeba **am)
+static int decode_body(const uint8_t *body, size_t size, uint8_t minor, uint8_t flags, struct amoeba **am)
 {
-    uint8_t buf[sizeof(struct amoeba_header) + 64];
-    size_t len = build_encoding(buf, body, size, minor, patch);
+    uint8_t buf[HEADER_SIZE + 64];
+    size_t len = build_encoding(buf, body, size, minor, flags);
     return amoeba_decode(buf, len, am);
 }
 
 DEFINE_TEST(test_amoeba_decode_existing_am)
-    uint8_t buf[sizeof(struct amoeba_header)];
+    uint8_t buf[HEADER_SIZE];
     struct amoeba *am = NULL, *existing;
     size_t len = build_encoding(buf, NULL, 0, 0, 0);
     ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
@@ -560,10 +557,38 @@ DEFINE_TEST(test_amoeba_decode_unsupported_version)
     ASSERT(am == NULL);
 }
 
-DEFINE_TEST(test_amoeba_decode_newer_patch_version)
+DEFINE_TEST(test_amoeba_decode_unknown_flags)
     struct amoeba *am = NULL;
-    ASSERT_EQ(decode_body(NULL, 0, 0, 1, &am), AMOEBA_OK);
+    // any flag this version does not know is rejected, alone or with a known one
+    ASSERT_EQ(decode_body(NULL, 0, 0, 0x02, &am), AMOEBA_ERR_VER);
+    ASSERT_EQ(decode_body(NULL, 0, 0, 0x80, &am), AMOEBA_ERR_VER);
+    ASSERT_EQ(decode_body(NULL, 0, 0, HEADER_FLAG_BIG_ENDIAN | 0x40, &am), AMOEBA_ERR_VER);
+    ASSERT(am == NULL);
+}
+
+DEFINE_TEST(test_amoeba_decode_known_flags)
+    struct amoeba *am = NULL;
+    ASSERT_EQ(decode_body(NULL, 0, 0, 0, &am), AMOEBA_OK);
     amoeba_free(am);
+    am = NULL;
+    ASSERT_EQ(decode_body(NULL, 0, 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_OK);
+    amoeba_free(am);
+}
+
+// Malformed items must be rejected whichever byte order they are in
+DEFINE_TEST(test_amoeba_decode_malformed_big_endian)
+    struct amoeba *am = NULL;
+    const uint8_t medium_length_cut[] = { 0xc0, 0x01, 0x01 };               // type 6, id 1
+    const uint8_t large_length_cut[] = { 0xe0, 0x01, 0x00, 0x00, 0x00 };    // type 7, id 1
+    const uint8_t large_oversized[] = { 0xe0, 0x01, 0xff, 0xff, 0xff, 0xff };
+    const uint8_t small_oversized[] = { 0xa0, 0x01, 0x02, 0x41 };           // type 5, id 1
+    const uint8_t duplicate_id[] = { 0x00, 0x01, 0x00, 0x01 };              // type 0, id 1 twice
+    ASSERT_EQ(decode_body(medium_length_cut, sizeof(medium_length_cut), 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_ERR_DATA);
+    ASSERT_EQ(decode_body(large_length_cut, sizeof(large_length_cut), 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_ERR_DATA);
+    ASSERT_EQ(decode_body(large_oversized, sizeof(large_oversized), 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_ERR_DATA);
+    ASSERT_EQ(decode_body(small_oversized, sizeof(small_oversized), 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_ERR_DATA);
+    ASSERT_EQ(decode_body(duplicate_id, sizeof(duplicate_id), 0, HEADER_FLAG_BIG_ENDIAN, &am), AMOEBA_ERR_DATA);
+    ASSERT(am == NULL);
 }
 
 DEFINE_TEST(test_amoeba_add_realloc_failure_keeps_amoeba)
@@ -665,7 +690,7 @@ DEFINE_TEST(test_amoeba_items_at_odd_offsets)
 
 DEFINE_TEST(test_amoeba_decode_does_not_modify_input)
     const uint8_t body[] = { 0x01, 0x20, 0x42 };    // id 1, 1-byte value
-    uint8_t buf[sizeof(struct amoeba_header) + sizeof(body)];
+    uint8_t buf[HEADER_SIZE + sizeof(body)];
     uint8_t copy[sizeof(buf)];
     struct amoeba *am = NULL, *again = NULL;
     size_t len = build_encoding(buf, body, sizeof(body), 0, 0);
@@ -681,7 +706,7 @@ DEFINE_TEST(test_amoeba_decode_does_not_modify_input)
 
 DEFINE_TEST(test_amoeba_decode_unaligned_buf)
     const uint8_t body[] = { 0x01, 0x20, 0x42 };
-    uint8_t raw[1 + sizeof(struct amoeba_header) + sizeof(body)];
+    uint8_t raw[1 + HEADER_SIZE + sizeof(body)];
     struct amoeba *am = NULL;
     // an odd address
     size_t len = build_encoding(raw + 1, body, sizeof(body), 0, 0);
@@ -715,6 +740,151 @@ DEFINE_TEST(test_amoeba_iterate_to_end_frees_iterator)
     ASSERT_EQ(amoeba_iterate(am, &iter), AMOEBA_STOP);
     ASSERT(iter == NULL);
     amoeba_free(am);
+}
+
+DEFINE_TEST(test_header_byte_order_helpers)
+    uint8_t b[4];
+    store32(b, 0x01020304, 0);
+    ASSERT_EQ(b[0], 4); ASSERT_EQ(b[1], 3); ASSERT_EQ(b[2], 2); ASSERT_EQ(b[3], 1);
+    ASSERT_EQ_UINT32(load32(b, 0), 0x01020304);
+    store32(b, 0x01020304, 1);
+    ASSERT_EQ(b[0], 1); ASSERT_EQ(b[1], 2); ASSERT_EQ(b[2], 3); ASSERT_EQ(b[3], 4);
+    ASSERT_EQ_UINT32(load32(b, 1), 0x01020304);
+    store16(b, 0x0102, 0);
+    ASSERT_EQ(b[0], 2); ASSERT_EQ(b[1], 1);
+    ASSERT_EQ(load16(b, 0), 0x0102);
+    store16(b, 0x0102, 1);
+    ASSERT_EQ(b[0], 1); ASSERT_EQ(b[1], 2);
+    ASSERT_EQ(load16(b, 1), 0x0102);
+}
+
+// Layout of the items and header, in the byte order the header's flags give
+DEFINE_TEST(test_amoeba_encode_header_and_item_fields)
+    struct amoeba *am = NULL;
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    uint8_t four[4] = { 1, 2, 3, 4 };
+    static uint8_t med[256], lrg[65536];
+    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
+    ASSERT_EQ(amoeba_add(&am, 0x123, four, sizeof(four)), AMOEBA_OK);   // type 3
+    ASSERT_EQ(amoeba_add(&am, 2, med, sizeof(med)), AMOEBA_OK);         // type 6
+    ASSERT_EQ(amoeba_add(&am, 3, lrg, sizeof(lrg)), AMOEBA_OK);         // type 7
+    ASSERT_EQ(amoeba_encode(am, (void **)&buf, &len), AMOEBA_OK);
+
+    // 12 byte header, then 2 + 4, 2 + 2 + 256, and 2 + 4 + 65536 bytes
+    size_t items = 6 + 260 + 65542;
+    ASSERT_EQ_SIZET(len, HEADER_SIZE + items);
+    ASSERT_EQ(buf[0], 'A');
+    ASSERT_EQ(buf[1], 'M');
+    ASSERT_EQ(buf[HEADER_MINOR_OFFSET], 0);
+
+    // the library writes the host's byte order and says so
+    int big = host_is_big_endian();
+    ASSERT_EQ(buf[HEADER_FLAGS_OFFSET], big ? HEADER_FLAG_BIG_ENDIAN : 0);
+    ASSERT_EQ_UINT32(load32(buf + HEADER_SIZE_OFFSET, big), items);
+
+    // CRC of the encoding with its own field zeroed
+    uint32_t stored = load32(buf + HEADER_CRC_OFFSET, big);
+    memset(buf + HEADER_CRC_OFFSET, 0, 4);
+    ASSERT_EQ_UINT32(crc32(0, buf, len), stored);
+
+    // tags (type << 13 | id) and lengths in that order
+    uint8_t expect[6];
+    store16(expect, (3 << 13) | 0x123, big);
+    ASSERT_EQ_MEM(buf + 12, expect, 2);
+    ASSERT_EQ_MEM(buf + 14, four, 4);
+    store16(expect, (6 << 13) | 2, big);
+    store16(expect + 2, 256, big);
+    ASSERT_EQ_MEM(buf + 18, expect, 4);
+    size_t lrg_off = 18 + 4 + 256;
+    store16(expect, (7 << 13) | 3, big);
+    store32(expect + 2, 65536, big);
+    ASSERT_EQ_MEM(buf + lrg_off, expect, 6);
+
+    free(buf);
+    amoeba_free(am);
+}
+
+// Append an item header in the given byte order; returns its size
+static size_t put_item(uint8_t *p, int big, uint8_t type, uint16_t id, uint32_t len)
+{
+    store16(p, (uint16_t)((type << 13) | id), big);
+    if (type == 6) {
+        store16(p + 2, (uint16_t)len, big);
+        return 4;
+    }
+    if (type == 7) {
+        store32(p + 2, len, big);
+        return 6;
+    }
+    if (type == 5) {
+        p[2] = (uint8_t)len;
+        return 3;
+    }
+    return 2;
+}
+
+// Both byte orders decode to the same amoeba, whichever the host is
+DEFINE_TEST(test_amoeba_decode_either_byte_order)
+    static uint8_t body[2][80000], pattern[70000];
+    size_t sizes[2];
+    uint8_t *encoded[2];
+    size_t lens[2];
+    for (size_t i = 0; i < sizeof(pattern); i++)
+        pattern[i] = (uint8_t)(i * 7 + 1);
+
+    for (int big = 0; big <= 1; big++) {
+        uint8_t *p = body[big];
+        p += put_item(p, big, 3, 1, 4);                 // 4 byte value
+        memcpy(p, pattern, 4); p += 4;
+        p += put_item(p, big, 5, 9, 3);                 // small
+        memcpy(p, pattern, 3); p += 3;
+        p += put_item(p, big, 6, 0x123, 300);           // medium
+        memcpy(p, pattern, 300); p += 300;
+        p += put_item(p, big, 7, 7, 70000);             // large
+        memcpy(p, pattern, 70000); p += 70000;
+        p += put_item(p, big, 0, 8191, 0);              // no data
+        sizes[big] = (size_t)(p - body[big]);
+
+        uint8_t *buf = malloc(HEADER_SIZE + sizes[big]);
+        ASSERT(buf != NULL);
+        size_t len = build_encoding(buf, body[big], sizes[big], 0, big ? HEADER_FLAG_BIG_ENDIAN : 0);
+        struct amoeba *am = NULL;
+        ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_OK);
+        free(buf);
+
+        static const struct { uint16_t id; size_t size; } expect[] = {
+            { 1, 4 }, { 9, 3 }, { 0x123, 300 }, { 7, 70000 }, { 8191, 0 },
+        };
+        struct amoeba_iter *iter = NULL;
+        size_t n = 0;
+        int rc = amoeba_iterate(am, &iter);
+        while (rc == AMOEBA_OK) {
+            uint16_t id;
+            void *data = NULL;
+            size_t sz = 0;
+            ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
+            ASSERT(n < 5);
+            ASSERT_EQ(id, expect[n].id);
+            ASSERT_EQ_SIZET(sz, expect[n].size);
+            if (sz)
+                ASSERT_EQ_MEM(data, pattern, sz);
+            n++;
+            rc = amoeba_iterate(am, &iter);
+        }
+        ASSERT_EQ(rc, AMOEBA_STOP);
+        ASSERT_EQ_SIZET(n, 5);
+
+        // it encodes in the host's order, whichever order it came in
+        ASSERT_EQ(amoeba_encode(am, (void **)&encoded[big], &lens[big]), AMOEBA_OK);
+        amoeba_free(am);
+    }
+
+    ASSERT_EQ_SIZET(lens[0], lens[1]);
+    ASSERT_EQ_MEM(encoded[0], encoded[1], lens[0]);
+    ASSERT_EQ(encoded[0][HEADER_FLAGS_OFFSET], host_is_big_endian() ? HEADER_FLAG_BIG_ENDIAN : 0);
+    free(encoded[0]);
+    free(encoded[1]);
 }
 
 DEFINE_TEST(test_amoeba_encode_null_am)

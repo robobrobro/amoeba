@@ -14,7 +14,6 @@
 
 #define SIGNATURE       "AM"
 #define MINOR_VERSION   0
-#define PATCH_VERSION   0
 
 #define TYPE_0BYTE      0
 #define TYPE_1BYTE      1
@@ -50,7 +49,7 @@ static inline void * array_end(void *arr, size_t len) { return (void *)((uintptr
 typedef uint16_t tag;
 
 // Items sit at any byte offset, so access them with memcpy rather than through
-// a pointer that may be misaligned
+// a pointer that may be misaligned. In memory they are in host byte order.
 static inline void tag_set(void *dst, uint8_t type, uint16_t id)
 {
     tag t = (tag)(((type & 0x7) << TAG_ID_BITS) | (id & TAG_ID_MASK));
@@ -61,7 +60,7 @@ static inline uint8_t tag_get_type(tag t) { return (uint8_t)(t >> TAG_ID_BITS); 
 static inline uint16_t tag_get_id(tag t) { return (uint16_t)(t & TAG_ID_MASK); }
 static int get_tlv(struct amoeba *am, uint16_t id, void **t_out, void **val, size_t *size, size_t *size_size);
 static int get_tlv_size(struct amoeba *am, void *t, size_t *size, size_t *size_size);
-static int validate_items(struct amoeba *am);
+static int validate_items(struct amoeba *am, int foreign);
 
 int amoeba_alloc(struct amoeba **am)
 {
@@ -222,26 +221,25 @@ int amoeba_encode(struct amoeba *am, void **buf, size_t *len)
     if (am->size > UINT32_MAX)
         return AMOEBA_ERR_TRUNC;
 
-    *len = sizeof(struct amoeba_header) + am->size;
-    *buf = malloc(*len);
-    if (!(*buf))
+    *len = HEADER_SIZE + am->size;
+    uint8_t *out = malloc(*len);
+    if (!out)
         return AMOEBA_ERR_MEM;
 
     struct amoeba_header hdr = {
-        .version = {
-            .minor = MINOR_VERSION,
-            .patch = PATCH_VERSION,
-        },
+        .signature = { SIGNATURE[0], SIGNATURE[1] },
+        .minor = MINOR_VERSION,
+        .flags = host_is_big_endian() ? HEADER_FLAG_BIG_ENDIAN : 0,
         .crc = 0,
         .size = (uint32_t) am->size,
     };
-    memcpy(&hdr.signature.bytes, SIGNATURE, sizeof(hdr.signature.bytes));
 
-    memcpy(*buf, &hdr, sizeof(hdr));
-    memcpy((void *)((uintptr_t)(*buf) + sizeof(hdr)), am->data, am->size);
+    header_pack(out, &hdr);
+    memcpy(out + HEADER_SIZE, am->data, am->size);
 
-    hdr.crc = crc32(0, *buf, *len);
-    memcpy(*buf, &hdr, sizeof(hdr));
+    // the CRC is calculated with its own field as zero
+    store32(out + HEADER_CRC_OFFSET, crc32(0, out, *len), host_is_big_endian());
+    *buf = out;
 
     return AMOEBA_OK;
 }
@@ -252,31 +250,32 @@ int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
     if (!buf || !am || *am)
         return AMOEBA_ERR_ARG;
 
-    if (len < sizeof(struct amoeba_header))
+    if (len < HEADER_SIZE)
         return AMOEBA_ERR_TRUNC;
 
-    // copy the header, as buf may be unaligned and must not be written to
+    // decode the header from bytes: buf may be unaligned, must not be written to,
+    // and may be in either byte order
+    const uint8_t *bytes = buf;
     struct amoeba_header hdr;
-    memcpy(&hdr, buf, sizeof(hdr));
+    header_unpack(&hdr, bytes);
 
-    if (memcmp(hdr.signature.bytes, SIGNATURE, sizeof(hdr.signature.bytes)) != 0)
+    if (memcmp(hdr.signature, SIGNATURE, sizeof(hdr.signature)) != 0)
         return AMOEBA_ERR_SIG;
 
-    if (len != sizeof(hdr) + hdr.size)
+    if (len != HEADER_SIZE + (size_t)hdr.size)
         return AMOEBA_ERR_SZ;
 
-    // Before 1.0 the minor version marks incompatible layouts; patches do not
-    if (hdr.version.minor != MINOR_VERSION)
+    // Before 1.0 the minor version marks incompatible layouts. A flag this
+    // version does not know could change how the items are read, so reject it.
+    if (hdr.minor != MINOR_VERSION || (hdr.flags & ~HEADER_FLAGS_KNOWN))
         return AMOEBA_ERR_VER;
 
     // The CRC covers the whole buffer with its own field read as zero. Objects
     // with static storage duration are zero-initialized, so no initializer.
     static const uint8_t zero_crc[sizeof(hdr.crc)];
-    const uint8_t *bytes = buf;
-    uint32_t calc_crc = crc32(0, bytes, offsetof(struct amoeba_header, crc));
+    uint32_t calc_crc = crc32(0, bytes, HEADER_CRC_OFFSET);
     calc_crc = crc32(calc_crc, zero_crc, sizeof(zero_crc));
-    calc_crc = crc32(calc_crc, bytes + offsetof(struct amoeba_header, size),
-                     len - offsetof(struct amoeba_header, size));
+    calc_crc = crc32(calc_crc, bytes + HEADER_SIZE_OFFSET, len - HEADER_SIZE_OFFSET);
 
     if (hdr.crc != calc_crc)
         return AMOEBA_ERR_CRC;
@@ -285,11 +284,13 @@ int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
     if (!out)
         return AMOEBA_ERR_MEM;
 
-    memcpy(out->data, bytes + sizeof(hdr), hdr.size);
+    memcpy(out->data, bytes + HEADER_SIZE, hdr.size);
     out->size = hdr.size;
 
-    // the CRC only catches accidents, so the items still need checking
-    int rc = validate_items(out);
+    // the CRC only catches accidents, so the items still need checking, and
+    // items in the other byte order are converted to the host's as they are
+    int foreign = ((hdr.flags & HEADER_FLAG_BIG_ENDIAN) != 0) != host_is_big_endian();
+    int rc = validate_items(out, foreign);
     if (rc != AMOEBA_OK) {
         free(out);
         return rc;
@@ -299,9 +300,20 @@ int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
     return AMOEBA_OK;
 }
 
-// Check that every item lies wholly within the data and that no ID repeats. The
-// other functions rely on this and do not check the values' bounds themselves.
-static int validate_items(struct amoeba *am)
+// Reverse the 2 or 4 bytes at p
+static void swap_in_place(uint8_t *p, size_t n)
+{
+    for (size_t i = 0; i < n / 2; i++) {
+        uint8_t tmp = p[i];
+        p[i] = p[n - 1 - i];
+        p[n - 1 - i] = tmp;
+    }
+}
+
+// Check that every item lies wholly within the data and that no ID repeats, and if
+// @p foreign, convert the tags and lengths from the other byte order to the host's.
+// The other functions rely on this and do not check the values' bounds themselves.
+static int validate_items(struct amoeba *am, int foreign)
 {
     uint8_t seen[(MAX_ID + 1) / 8] = {0};
     size_t off = 0;
@@ -313,7 +325,20 @@ static int validate_items(struct amoeba *am)
         if (am->size - off < sizeof(t))
             return AMOEBA_ERR_DATA;
 
-        memcpy(&t, &am->data[off], sizeof(t));
+        if (foreign)
+            swap_in_place(&am->data[off], sizeof(t));
+        t = tag_load(&am->data[off]);
+
+        // convert the length, if it fits, before get_tlv_size reads it
+        if (foreign) {
+            size_t room = am->size - off - sizeof(t);
+            uint8_t type = tag_get_type(t);
+            if (type == TYPE_MED && room >= sizeof(uint16_t))
+                swap_in_place(&am->data[off + sizeof(t)], sizeof(uint16_t));
+            else if (type == TYPE_LRG && room >= sizeof(uint32_t))
+                swap_in_place(&am->data[off + sizeof(t)], sizeof(uint32_t));
+        }
+
         int rc = get_tlv_size(am, &am->data[off], &val_sz, &val_sz_sz);
         if (rc != 0)
             return rc;

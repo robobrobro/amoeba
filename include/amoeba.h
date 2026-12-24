@@ -18,7 +18,7 @@ struct amoeba_iter;
 #define AMOEBA_ERR_SZ       -7  ///< Invalid size (input data or amoeba header)
 #define AMOEBA_ERR_TRUNC    -8  ///< Input data truncated
 #define AMOEBA_ERR_EXISTS   -9  ///< An item with that ID already exists
-#define AMOEBA_ERR_VER      -10 ///< Unsupported format version
+#define AMOEBA_ERR_VER      -10 ///< Unsupported format version or header flag
 
 /**
  * @brief Allocate an amoeba
@@ -92,18 +92,18 @@ void amoeba_iter_free(struct amoeba_iter *iter);
 /**
  * @brief Decode an amoeba from a buffer
  * @param[in] buf Buffer containing encoded amoeba; it is not modified and has
- * no alignment requirement
+ * no alignment requirement. It may be in either byte order; the items are
+ * converted to the host's (values are never converted).
  * @param[in] len Size, in bytes, of @p buf
  * @param[out] am Decoded amoeba; must point to NULL, as for @p amoeba_alloc()
  * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_ARG if @p *am is not NULL;
- * @p AMOEBA_ERR_VER if the format version is
- * not supported; @p AMOEBA_ERR_DATA if an item runs past the end of the data or
+ * @p AMOEBA_ERR_VER if the format version or a header flag is not supported; @p AMOEBA_ERR_DATA if an item runs past the end of the data or
  * an ID appears twice; @p AMOEBA_ERR_* otherwise. @p am is only written on
  * success.
  */
 int amoeba_decode(const void *buf, size_t len, struct amoeba **am);
 /**
- * @brief Encode an amoeba to a buffer
+ * @brief Encode an amoeba to a buffer, in the host's byte order
  * @param[in] am Amoeba to encode
  * @param[out] buf Buffer to contain encoded amoeba
  * @param[out] len Size, in bytes, of @p buf

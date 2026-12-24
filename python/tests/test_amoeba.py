@@ -18,7 +18,7 @@ from amoeba import (
 # Items (1, b""), (2, b"\x01"), (3, b"abcd"), (4, 8 bytes), (5, 10 bytes) encoded
 # on a little-endian host: header, then a tag (type << 13 | id) and value per item
 ENCODED = (
-    b"AM\x00\x00"                      # signature, minor and patch version
+    b"AM\x00\x00"                      # signature, minor version, flags (0: little-endian)
     b"\x6c\xc4\x00\x7b"                  # CRC-32 of the whole buffer (CRC field zeroed)
     b"\x22\x00\x00\x00"                  # size of the item data: 34 bytes
     b"\x01\x00"                          # id 1, type 0: no data
@@ -201,6 +201,20 @@ class TestEncoding(unittest.TestCase):
             with self.assertRaises(AmoebaError) as ctx:
                 Amoeba.decode(data)
             self.assertEqual(ctx.exception.code, code)
+
+    def test_decode_big_endian_and_unknown_flags(self):
+        def wrap(body, flags, order):
+            def header(crc):
+                return b"AM" + bytes([0, flags]) + struct.pack(order + "II", crc, len(body))
+            return header(zlib.crc32(header(0) + body)) + body
+
+        # an item with id 1 and a 1 byte value; tag = type 1 << 13 | id
+        with Amoeba.decode(wrap(struct.pack(">HB", 0x2001, 7), 1, ">")) as am:
+            self.assertEqual(am.items(), [(1, b"\x07")])
+        for flags in (0x02, 0x80, 0x03):
+            with self.assertRaises(AmoebaError) as ctx:
+                Amoeba.decode(wrap(b"", flags, "<"))
+            self.assertEqual(ctx.exception.code, ERR_VER)
 
     def test_decode_errors(self):
         with Amoeba() as am:
