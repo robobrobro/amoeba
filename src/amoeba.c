@@ -374,6 +374,11 @@ int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter)
     return AMOEBA_OK;
 }
 
+void amoeba_iter_free(struct amoeba_iter *iter)
+{
+    free(iter);
+}
+
 int amoeba_iter_get(struct amoeba_iter *iter, uint16_t *id, void **val, size_t *size)
 {
     if (!iter)

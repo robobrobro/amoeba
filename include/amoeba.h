@@ -64,7 +64,13 @@ int amoeba_del(struct amoeba **am, uint16_t id);
  * @brief Iterate items in an amoeba
  *
  * The first call creates an iterator, storing it in @p iter.
- * Subsequent calls advance the iterator.
+ * Subsequent calls advance the iterator. When iteration completes
+ * (@p AMOEBA_STOP) the iterator is freed and @p *iter is set to NULL. To stop
+ * early, or after an error, free it with @p amoeba_iter_free().
+ *
+ * An iterator refers to the contents of @p am: adding or deleting an item, or
+ * freeing @p am, invalidates every iterator of it. Do not use an invalidated
+ * iterator, other than to pass it to @p amoeba_iter_free().
  * @param[in] am Amoeba to iterate
  * @param[in,out] iter Iterator of @p am, which can be passed to @p amoeba_iter_get
  * to retrieve the current item
@@ -74,6 +80,15 @@ int amoeba_del(struct amoeba **am, uint16_t id);
  *  @p AMOEBA_ERR_* when an error occurs
  */
 int amoeba_iterate(struct amoeba *am, struct amoeba_iter **iter);
+/**
+ * @brief Free an iterator that is no longer needed
+ *
+ * Needed only when iteration stops before @p amoeba_iterate() returns
+ * @p AMOEBA_STOP, which frees the iterator itself. Safe on an invalidated
+ * iterator.
+ * @param[in] iter Iterator to free; may be NULL
+ */
+void amoeba_iter_free(struct amoeba_iter *iter);
 /**
  * @brief Decode an amoeba from a buffer
  * @param[in] buf Buffer containing encoded amoeba; it is not modified and has
