@@ -109,6 +109,24 @@ mkdir -p fuzz-new && build/fuzz/test/fuzz/fuzz_decode -max_len=4096 fuzz-new tes
 `meson test` replays the seed corpus in `test/fuzz/corpus` once. The fuzzer keeps the inputs it
 finds in the first directory, so add any that exposed a bug to the corpus.
 
+The harness also builds without libFuzzer as `fuzz_replay`, which replays the corpus and a fixed
+set of mutations of it. It is part of every `meson test` run, with any compiler.
+
+### Big-Endian
+
+The tests run on a big-endian target, the 64-bit IBM Z (s390x), under QEMU's user-mode emulator.
+On Debian or Ubuntu:
+
+```sh
+sudo apt install gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+meson setup build/s390x --cross-file cross/s390x-linux-gnu.txt
+meson compile -C build/s390x
+meson test -C build/s390x
+```
+
+A cross build runs the unit tests and the fuzz replay when its cross file has an `exe_wrapper`; the
+Windows one has none, so it only builds.
+
 ### Code Coverage
 
 Configure a build with `-Db_coverage=true`, run the tests, then generate a report with
@@ -187,6 +205,7 @@ under "Python binding".
 
 GitHub Actions (`.github/workflows/ci.yml`) builds all four variants (Linux and Windows, debug and
 release), runs the unit tests, runs them again under AddressSanitizer and UBSan with a one minute
-fuzzing run, and generates coverage and API docs. Pushes to `master` publish
+fuzzing run, runs them on a big-endian target (s390x under QEMU), and generates coverage and API
+docs. Pushes to `master` publish
 the [API docs](https://robobrobro.github.io/amoeba/) and the
 [coverage report](https://robobrobro.github.io/amoeba/coverage/) to GitHub Pages.

@@ -83,6 +83,27 @@ jobs:
           path: fuzz-crashes
           if-no-files-found: ignore
 
+  big-endian:
+    name: big-endian (s390x under QEMU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+          pip install meson ninja
+      - name: Build for s390x
+        run: |
+          meson setup build --cross-file cross/s390x-linux-gnu.txt --buildtype=debug
+          meson compile -C build
+      - name: Unit tests and fuzz corpus under QEMU
+        # the Python binding is native only
+        run: meson test -C build --print-errorlogs
+
   coverage:
     name: coverage
     runs-on: ubuntu-latest
@@ -146,7 +167,7 @@ jobs:
   pages:
     name: publish to Pages
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: [build, sanitize, coverage, docs]
+    needs: [build, sanitize, big-endian, coverage, docs]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -1,0 +1,13 @@
+# Big-endian target (64-bit IBM Z), run under QEMU's user-mode emulator. On Debian and
+# Ubuntu: apt install gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+[binaries]
+c = 's390x-linux-gnu-gcc'
+ar = 's390x-linux-gnu-ar'
+strip = 's390x-linux-gnu-strip'
+exe_wrapper = ['qemu-s390x', '-L', '/usr/s390x-linux-gnu']
+
+[host_machine]
+system = 'linux'
+cpu_family = 's390x'
+cpu = 's390x'
+endian = 'big'

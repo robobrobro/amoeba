@@ -24,12 +24,15 @@ endif
 
 subdir('src')
 
-# Unit tests only run on the native (linux) target
-if not meson.is_cross_build()
+# The tests build for a cross target too if its binaries can run here, which a cross file
+# arranges with an exe_wrapper such as QEMU's user-mode emulator
+if meson.can_run_host_binaries()
   subdir('test/unit')
-  if fuzzer.enabled()
-    subdir('test/fuzz')
-  endif
+  subdir('test/fuzz')
+endif
+
+# The benchmark and the Python binding are native only
+if not meson.is_cross_build()
   subdir('bench')
   subdir('python')
 endif
