@@ -824,7 +824,8 @@ static size_t put_item(uint8_t *p, int big, uint8_t type, uint16_t id, uint32_t 
     return 2;
 }
 
-// Both byte orders decode to the same amoeba, whichever the host is
+// Both byte orders decode to the same amoeba, whichever the host is. Values are
+// opaque, so every one of them, whatever its size, comes back byte for byte.
 DEFINE_TEST(test_amoeba_decode_either_byte_order)
     static uint8_t body[2][80000], pattern[70000];
     size_t sizes[2];
@@ -835,8 +836,14 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
 
     for (int big = 0; big <= 1; big++) {
         uint8_t *p = body[big];
+        p += put_item(p, big, 2, 2, 0);                 // 2 byte value
+        memcpy(p, pattern, 2); p += 2;
         p += put_item(p, big, 3, 1, 4);                 // 4 byte value
         memcpy(p, pattern, 4); p += 4;
+        p += put_item(p, big, 4, 3, 0);                 // 8 byte value
+        memcpy(p, pattern, 8); p += 8;
+        p += put_item(p, big, 1, 4, 0);                 // 1 byte value
+        memcpy(p, pattern, 1); p += 1;
         p += put_item(p, big, 5, 9, 3);                 // small
         memcpy(p, pattern, 3); p += 3;
         p += put_item(p, big, 6, 0x123, 300);           // medium
@@ -854,7 +861,7 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
         free(buf);
 
         static const struct { uint16_t id; size_t size; } expect[] = {
-            { 1, 4 }, { 9, 3 }, { 0x123, 300 }, { 7, 70000 }, { 8191, 0 },
+            { 2, 2 }, { 1, 4 }, { 3, 8 }, { 4, 1 }, { 9, 3 }, { 0x123, 300 }, { 7, 70000 }, { 8191, 0 },
         };
         struct amoeba_iter *iter = NULL;
         size_t n = 0;
@@ -864,7 +871,7 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
             void *data = NULL;
             size_t sz = 0;
             ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
-            ASSERT(n < 5);
+            ASSERT(n < 8);
             ASSERT_EQ(id, expect[n].id);
             ASSERT_EQ_SIZET(sz, expect[n].size);
             if (sz)
@@ -873,7 +880,7 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
             rc = amoeba_iterate(am, &iter);
         }
         ASSERT_EQ(rc, AMOEBA_STOP);
-        ASSERT_EQ_SIZET(n, 5);
+        ASSERT_EQ_SIZET(n, 8);
 
         // it encodes in the host's order, whichever order it came in
         ASSERT_EQ(amoeba_encode(am, (void **)&encoded[big], &lens[big]), AMOEBA_OK);
