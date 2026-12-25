@@ -29,7 +29,7 @@ ERR_SZ = -7
 ERR_TRUNC = -8
 #: An item with that ID already exists (``AMOEBA_ERR_EXISTS``)
 ERR_EXISTS = -9
-#: Unsupported format version (``AMOEBA_ERR_VER``)
+#: Unsupported format version or header flag (``AMOEBA_ERR_VER``)
 ERR_VER = -10
 
 _ERR_NAMES = {
