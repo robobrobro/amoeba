@@ -93,8 +93,7 @@ void amoeba_iter_free(struct amoeba_iter *iter);
  * @brief Decode an amoeba from a buffer
  * @param[in] buf Buffer containing encoded amoeba; it is not modified and has
  * no alignment requirement. It may be in either byte order; the items are
- * converted to the host's: tags, lengths, and the values of the 2, 4 and 8 byte
- * types, which are taken to be integers. Other values are never converted.
+ * converted to the host's (values are never converted).
  * @param[in] len Size, in bytes, of @p buf
  * @param[out] am Decoded amoeba; must point to NULL, as for @p amoeba_alloc()
  * @returns @p AMOEBA_OK on success; @p AMOEBA_ERR_ARG if @p *am is not NULL;

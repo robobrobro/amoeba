@@ -4,9 +4,8 @@
 
 /*
  * The header's flags say which byte order the encoding's multi-byte fields are
- * in: the header's CRC and size, each item's tag, its 2 and 4 byte length, and
- * the value of an item of the 2, 4 or 8 byte type (an integer or a float).
- * Other values are arbitrary bytes and are never converted.
+ * in: the header's CRC and size, each item's tag, and its 2 and 4 byte length.
+ * Items' values are opaque bytes and are never converted.
  *
  * The library writes the host's byte order and reads either, converting
  * foreign data to host order while it validates it, so in memory the items are

@@ -824,13 +824,6 @@ static size_t put_item(uint8_t *p, int big, uint8_t type, uint16_t id, uint32_t 
     return 2;
 }
 
-// Store an integer of n bytes in the given byte order
-static void put_int(uint8_t *p, int big, uint64_t v, size_t n)
-{
-    for (size_t i = 0; i < n; i++)
-        p[big ? n - 1 - i : i] = (uint8_t)(v >> (8 * i));
-}
-
 // Both byte orders decode to the same amoeba, whichever the host is
 DEFINE_TEST(test_amoeba_decode_either_byte_order)
     static uint8_t body[2][80000], pattern[70000];
@@ -842,11 +835,9 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
 
     for (int big = 0; big <= 1; big++) {
         uint8_t *p = body[big];
-        p += put_item(p, big, 2, 3, 0); put_int(p, big, 0x0102, 2); p += 2;                 // 2 byte integer
-        p += put_item(p, big, 3, 1, 0); put_int(p, big, 0x01020304, 4); p += 4;             // 4 byte integer
-        p += put_item(p, big, 4, 5, 0); put_int(p, big, 0x0102030405060708ull, 8); p += 8;  // 8 byte integer
-        p += put_item(p, big, 1, 4, 0); *p++ = 0xab;                                        // 1 byte: nothing to swap
-        p += put_item(p, big, 5, 9, 3);                 // 3 bytes: arbitrary, never swapped
+        p += put_item(p, big, 3, 1, 4);                 // 4 byte value
+        memcpy(p, pattern, 4); p += 4;
+        p += put_item(p, big, 5, 9, 3);                 // small
         memcpy(p, pattern, 3); p += 3;
         p += put_item(p, big, 6, 0x123, 300);           // medium
         memcpy(p, pattern, 300); p += 300;
@@ -862,54 +853,27 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
         ASSERT_EQ(amoeba_decode(buf, len, &am), AMOEBA_OK);
         free(buf);
 
-        // the integers read back as integers, in the host's byte order
-        void *data = NULL;
-        size_t sz = 0;
-        uint16_t v16;
-        uint32_t v32;
-        uint64_t v64;
-        ASSERT_EQ(amoeba_get(am, 3, &data, &sz), AMOEBA_OK);
-        ASSERT_EQ_SIZET(sz, 2);
-        memcpy(&v16, data, sizeof(v16));
-        ASSERT_EQ(v16, 0x0102);
-        ASSERT_EQ(amoeba_get(am, 1, &data, &sz), AMOEBA_OK);
-        ASSERT_EQ_SIZET(sz, 4);
-        memcpy(&v32, data, sizeof(v32));
-        ASSERT_EQ_UINT32(v32, 0x01020304);
-        ASSERT_EQ(amoeba_get(am, 5, &data, &sz), AMOEBA_OK);
-        ASSERT_EQ_SIZET(sz, 8);
-        memcpy(&v64, data, sizeof(v64));
-        ASSERT(v64 == 0x0102030405060708ull);
-        ASSERT_EQ(amoeba_get(am, 4, &data, &sz), AMOEBA_OK);
-        ASSERT_EQ(*(uint8_t *)data, 0xab);
-
-        // the others are left as they were
-        static const struct { uint16_t id; size_t size; } opaque[] = {
-            { 9, 3 }, { 0x123, 300 }, { 7, 70000 }, { 8191, 0 },
+        static const struct { uint16_t id; size_t size; } expect[] = {
+            { 1, 4 }, { 9, 3 }, { 0x123, 300 }, { 7, 70000 }, { 8191, 0 },
         };
-        for (size_t i = 0; i < 4; i++) {
-            data = NULL;
-            ASSERT_EQ(amoeba_get(am, opaque[i].id, &data, &sz), AMOEBA_OK);
-            ASSERT_EQ_SIZET(sz, opaque[i].size);
-            if (sz)
-                ASSERT_EQ_MEM(data, pattern, sz);
-        }
-
-        // and the iteration order is the order they were written in
-        static const uint16_t order[] = { 3, 1, 5, 4, 9, 0x123, 7, 8191 };
         struct amoeba_iter *iter = NULL;
         size_t n = 0;
         int rc = amoeba_iterate(am, &iter);
         while (rc == AMOEBA_OK) {
             uint16_t id;
+            void *data = NULL;
+            size_t sz = 0;
             ASSERT_EQ(amoeba_iter_get(iter, &id, &data, &sz), AMOEBA_OK);
-            ASSERT(n < 8);
-            ASSERT_EQ(id, order[n]);
+            ASSERT(n < 5);
+            ASSERT_EQ(id, expect[n].id);
+            ASSERT_EQ_SIZET(sz, expect[n].size);
+            if (sz)
+                ASSERT_EQ_MEM(data, pattern, sz);
             n++;
             rc = amoeba_iterate(am, &iter);
         }
         ASSERT_EQ(rc, AMOEBA_STOP);
-        ASSERT_EQ_SIZET(n, 8);
+        ASSERT_EQ_SIZET(n, 5);
 
         // it encodes in the host's order, whichever order it came in
         ASSERT_EQ(amoeba_encode(am, (void **)&encoded[big], &lens[big]), AMOEBA_OK);
@@ -921,32 +885,6 @@ DEFINE_TEST(test_amoeba_decode_either_byte_order)
     ASSERT_EQ(encoded[0][HEADER_FLAGS_OFFSET], host_is_big_endian() ? HEADER_FLAG_BIG_ENDIAN : 0);
     free(encoded[0]);
     free(encoded[1]);
-}
-
-// An integer added in memory survives an encode and decode on the same host
-DEFINE_TEST(test_amoeba_integers_round_trip)
-    struct amoeba *am = NULL, *decoded = NULL;
-    uint16_t a = 0x1234;
-    uint32_t b = 0x12345678;
-    uint64_t c = 0x123456789abcdef0ull;
-    uint8_t *buf;
-    size_t len, sz;
-    void *data;
-    ASSERT_EQ(amoeba_alloc(&am), AMOEBA_OK);
-    ASSERT_EQ(amoeba_add(&am, 1, &a, sizeof(a)), AMOEBA_OK);
-    ASSERT_EQ(amoeba_add(&am, 2, &b, sizeof(b)), AMOEBA_OK);
-    ASSERT_EQ(amoeba_add(&am, 3, &c, sizeof(c)), AMOEBA_OK);
-    ASSERT_EQ(amoeba_encode(am, (void **)&buf, &len), AMOEBA_OK);
-    ASSERT_EQ(amoeba_decode(buf, len, &decoded), AMOEBA_OK);
-    ASSERT_EQ(amoeba_get(decoded, 1, &data, &sz), AMOEBA_OK);
-    ASSERT_EQ_MEM(data, &a, sizeof(a));
-    ASSERT_EQ(amoeba_get(decoded, 2, &data, &sz), AMOEBA_OK);
-    ASSERT_EQ_MEM(data, &b, sizeof(b));
-    ASSERT_EQ(amoeba_get(decoded, 3, &data, &sz), AMOEBA_OK);
-    ASSERT_EQ_MEM(data, &c, sizeof(c));
-    free(buf);
-    amoeba_free(decoded);
-    amoeba_free(am);
 }
 
 DEFINE_TEST(test_amoeba_encode_null_am)

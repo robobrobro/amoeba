@@ -35,13 +35,8 @@ so an encoding is the same on every machine of the same byte order and any machi
 encoding. The other `7` flag bits are reserved, and a decoder rejects an encoding that sets one
 (`AMOEBA_ERR_VER`).
 
-The values of the `2`-, `4`- and `8`-byte types are taken to be integers (or floats) and change byte
-order too, so a value added from a `uint32_t` reads back as the same `uint32_t` on any host. The
-type is chosen by size alone, so any value of exactly `2`, `4` or `8` bytes is treated this way,
-including bytes that are not a number (an IPv4 address, say). To keep such a value as it is, store
-it with a length (pad it to another size) or encode it as a number. Values of other sizes are
-arbitrary bytes and are never converted, so a caller that stores integers in them must choose a
-byte order itself.
+The values of items are opaque bytes and are never converted, so a caller that stores integers must
+choose a byte order for them itself.
 
 Serialized format should have header composed of
 

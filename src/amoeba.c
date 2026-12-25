@@ -300,7 +300,7 @@ int amoeba_decode(const void *buf, size_t len, struct amoeba **am)
     return AMOEBA_OK;
 }
 
-// Reverse the n bytes at p
+// Reverse the 2 or 4 bytes at p
 static void swap_in_place(uint8_t *p, size_t n)
 {
     for (size_t i = 0; i < n / 2; i++) {
@@ -347,12 +347,6 @@ static int validate_items(struct amoeba *am, int foreign)
         off += sizeof(t) + val_sz_sz;
         if (val_sz > am->size - off)
             return AMOEBA_ERR_DATA;
-
-        // the 2, 4 and 8 byte types hold integers (or floats), so those change
-        // byte order too. Longer values are arbitrary bytes and are left as they are.
-        uint8_t type = tag_get_type(t);
-        if (foreign && (type == TYPE_2BYTE || type == TYPE_4BYTE || type == TYPE_8BYTE))
-            swap_in_place(&am->data[off], val_sz);
         off += val_sz;
 
         uint16_t id = tag_get_id(t);

@@ -137,11 +137,6 @@ class Amoeba:
     Item IDs are unique and kept in insertion order. Use as a context manager,
     or call :meth:`close`, to free the native memory promptly; it is also freed
     when the object is garbage collected.
-
-    The encoded form records its byte order. A value of exactly 2, 4 or 8 bytes
-    is taken to be an integer, so :meth:`decode` reverses its bytes if the
-    encoding came from a host of the other byte order. Values of other sizes
-    are never changed.
     """
 
     def __init__(self):
